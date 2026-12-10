@@ -1,0 +1,178 @@
+[
+  {
+    "keyword": "amoxicillin",
+    "category": "medication",
+    "coding_system": "http://sys-ids.kemkes.go.id/kfa",
+    "coding_code": "91000010",
+    "coding_display": "Amoxicillin",
+    "text": "Alergi Amoxicillin"
+  },
+  {
+    "keyword": "amoksisilin",
+    "category": "medication",
+    "coding_system": "http://sys-ids.kemkes.go.id/kfa",
+    "coding_code": "91000010",
+    "coding_display": "Amoxicillin",
+    "text": "Alergi Amoxicillin"
+  },
+  {
+    "keyword": "penicillin",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "764146007",
+    "coding_display": "Penicillin",
+    "text": "Alergi Penicillin"
+  },
+  {
+    "keyword": "penisilin",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "764146007",
+    "coding_display": "Penicillin",
+    "text": "Alergi Penicillin"
+  },
+  {
+    "keyword": "paracetamol",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "387517004",
+    "coding_display": "Paracetamol",
+    "text": "Alergi Paracetamol"
+  },
+  {
+    "keyword": "parasetamol",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "387517004",
+    "coding_display": "Paracetamol",
+    "text": "Alergi Paracetamol"
+  },
+  {
+    "keyword": "ibuprofen",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "387207008",
+    "coding_display": "Ibuprofen",
+    "text": "Alergi Ibuprofen"
+  },
+  {
+    "keyword": "aspirin",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "387458008",
+    "coding_display": "Aspirin",
+    "text": "Alergi Aspirin"
+  },
+  {
+    "keyword": "sulfa",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "387406002",
+    "coding_display": "Sulfonamide",
+    "text": "Alergi Sulfonamide"
+  },
+  {
+    "keyword": "ceftriaxone",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "372670001",
+    "coding_display": "Ceftriaxone",
+    "text": "Alergi Ceftriaxone"
+  },
+  {
+    "keyword": "cefadroxil",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "372826007",
+    "coding_display": "Cefadroxil",
+    "text": "Alergi Cefadroxil"
+  },
+  {
+    "keyword": "asam mefenamat",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "387185008",
+    "coding_display": "Mefenamic acid",
+    "text": "Alergi Asam Mefenamat"
+  },
+  {
+    "keyword": "antalgin",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "387447006",
+    "coding_display": "Metamizole",
+    "text": "Alergi Antalgin/Metamizole"
+  },
+  {
+    "keyword": "obat",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "416098002",
+    "coding_display": "Allergy to drug",
+    "text": "Alergi Obat"
+  },
+  {
+    "keyword": "seafood",
+    "category": "food",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "44027008",
+    "coding_display": "Seafood",
+    "text": "Alergi Seafood"
+  },
+  {
+    "keyword": "udang",
+    "category": "food",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "278840001",
+    "coding_display": "Shrimp",
+    "text": "Alergi Udang"
+  },
+  {
+    "keyword": "ikan",
+    "category": "food",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "735971005",
+    "coding_display": "Fish",
+    "text": "Alergi Ikan"
+  },
+  {
+    "keyword": "telur",
+    "category": "food",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "102263004",
+    "coding_display": "Eggs",
+    "text": "Alergi Telur"
+  },
+  {
+    "keyword": "susu",
+    "category": "food",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "70813002",
+    "coding_display": "Milk",
+    "text": "Alergi Susu"
+  },
+  {
+    "keyword": "kacang",
+    "category": "food",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "762952008",
+    "coding_display": "Peanut",
+    "text": "Alergi Kacang"
+  },
+  {
+    "keyword": "debu",
+    "category": "environment",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "260147004",
+    "coding_display": "House dust mite",
+    "text": "Alergi Debu"
+  },
+  {
+    "keyword": "dingin",
+    "category": "environment",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "429586009",
+    "coding_display": "Cold temperature",
+    "text": "Alergi Dingin"
+  }
+]
