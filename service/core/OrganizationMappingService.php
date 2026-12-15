@@ -559,6 +559,132 @@ class OrganizationMappingService
     }
 
     /**
+     * Ambil kode wilayah resmi Kemendagri langsung dari profil Root Organization di SATUSEHAT.
+     */
+    public function getRootAdministrativeCodes(): array
+    {
+        $rootOrgId = $this->client->getOrgId();
+        if ($rootOrgId === '') {
+            throw new RuntimeException('ORGANIZATIONID belum dikonfigurasi di koneksi.php.');
+        }
+
+        $res = $this->client->request('GET', '/Organization/' . rawurlencode($rootOrgId));
+        if (!$res['success'] || !is_array($res['data'])) {
+            throw new RuntimeException('Gagal mengambil profil Root Organization: ' . ($res['error_message'] ?: 'Response kosong'));
+        }
+
+        $org = $res['data'];
+        $out = [
+            'org_id'       => $rootOrgId,
+            'name'         => (string)($org['name'] ?? ''),
+            'province'     => '',
+            'city'         => '',
+            'district'     => '',
+            'village'      => '',
+            'postal_code'  => '',
+            'city_name'    => '',
+            'address_line' => '',
+        ];
+
+        $addr = $org['address'][0] ?? null;
+        if (is_array($addr)) {
+            $out['city_name'] = trim((string)($addr['city'] ?? ''));
+            $out['postal_code'] = trim((string)($addr['postalCode'] ?? ''));
+            if (!empty($addr['line'][0])) {
+                $out['address_line'] = trim((string)$addr['line'][0]);
+            }
+            foreach (($addr['extension'] ?? []) as $ext) {
+                if (isset($ext['url']) && strpos((string)$ext['url'], 'administrativeCode') !== false) {
+                    foreach (($ext['extension'] ?? []) as $sub) {
+                        $u = (string)($sub['url'] ?? '');
+                        if (isset($out[$u])) {
+                            $out[$u] = trim((string)($sub['valueCode'] ?? ''));
+                        }
+                    }
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Deteksi & konversi otomatis kode wilayah BPS (contoh: district 7 digit '1811070' atau village '1811070002')
+     * menjadi kode wilayah Kemendagri resmi yang valid di SATUSEHAT (RuleNumber 10633/10634).
+     */
+    public function resolveAdministrativeCodes(array $wilayah): array
+    {
+        $prov = preg_replace('/\D+/', '', (string)($wilayah['province'] ?? ''));
+        $city = preg_replace('/\D+/', '', (string)($wilayah['city'] ?? ''));
+        $dist = preg_replace('/\D+/', '', (string)($wilayah['district'] ?? ''));
+        $vill = preg_replace('/\D+/', '', (string)($wilayah['village'] ?? ''));
+
+        $needsDistFix = ($dist !== '' && strlen($dist) !== 6);
+        $needsVillFix = ($vill !== '' && (strlen($vill) !== 10 || !in_array($vill[6] ?? '', ['1', '2'], true)));
+
+        if ($needsDistFix || $needsVillFix) {
+            $baseHost = preg_replace('#/fhir-r4/v1/?$#', '', $this->client->getFhirUrl());
+            $masterBase = rtrim((string)$baseHost, '/') . '/masterdata/v1';
+
+            // 1. Konversi kode kecamatan BPS -> Kemendagri via Master Data SATUSEHAT
+            if ($city !== '' && $needsDistFix) {
+                $dRes = $this->client->requestAbsolute('GET', $masterBase . '/districts?city_codes=' . rawurlencode($city));
+                if ($dRes['success'] && !empty($dRes['data']['data']) && is_array($dRes['data']['data'])) {
+                    foreach ($dRes['data']['data'] as $item) {
+                        if ((string)($item['bps_code'] ?? '') === $dist && !empty($item['code'])) {
+                            $dist = (string)$item['code'];
+                            $needsDistFix = false;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // 2. Konversi kode desa/kelurahan BPS -> Kemendagri via Master Data SATUSEHAT
+            if ($dist !== '' && strlen($dist) === 6 && $needsVillFix) {
+                $vRes = $this->client->requestAbsolute('GET', $masterBase . '/sub-districts?district_codes=' . rawurlencode($dist));
+                if ($vRes['success'] && !empty($vRes['data']['data']) && is_array($vRes['data']['data'])) {
+                    foreach ($vRes['data']['data'] as $item) {
+                        if ((string)($item['bps_code'] ?? '') === $vill && !empty($item['code'])) {
+                            $vill = (string)$item['code'];
+                            $needsVillFix = false;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // 3. Fallback ke kode resmi dari Root Organization jika masih belum valid
+            if ($needsDistFix || $needsVillFix || $prov === '' || $city === '') {
+                try {
+                    $rootCodes = $this->getRootAdministrativeCodes();
+                    if ($prov === '' && $rootCodes['province'] !== '') {
+                        $prov = $rootCodes['province'];
+                    }
+                    if ($city === '' && $rootCodes['city'] !== '') {
+                        $city = $rootCodes['city'];
+                    }
+                    if (($needsDistFix || $dist === '') && $rootCodes['district'] !== '') {
+                        $dist = $rootCodes['district'];
+                    }
+                    if (($needsVillFix || $vill === '') && $rootCodes['village'] !== '') {
+                        $vill = $rootCodes['village'];
+                    }
+                } catch (Throwable $ignore) {
+                    // Biarkan error validasi dari SATUSEHAT muncul jika root tidak bisa diakses
+                }
+            }
+        }
+
+        return [
+            'province' => $prov,
+            'city'     => $city,
+            'district' => $dist,
+            'village'  => $vill,
+        ];
+    }
+
+    /**
      * Susun payload FHIR R4 Organization sesuai standar SATUSEHAT Kemenkes.
      */
     private function buildFhirPayload(string $depId, string $defaultNama, array $opts, ?string $existingOrgId): array
@@ -601,6 +727,14 @@ class OrganizationMappingService
         $cityName = trim((string)($opts['city_name'] ?? $profile['kabupaten']));
         $postalCode = trim((string)($opts['postal_code'] ?? $profile['wilayah']['postal_code']));
 
+        $rawWilayah = [
+            'province' => trim((string)(($opts['province'] ?? '') !== '' ? $opts['province'] : $profile['wilayah']['province'])),
+            'city'     => trim((string)(($opts['city'] ?? '') !== '' ? $opts['city'] : $profile['wilayah']['city'])),
+            'district' => trim((string)(($opts['district'] ?? '') !== '' ? $opts['district'] : $profile['wilayah']['district'])),
+            'village'  => trim((string)(($opts['village'] ?? '') !== '' ? $opts['village'] : $profile['wilayah']['village'])),
+        ];
+        $resolvedWilayah = $this->resolveAdministrativeCodes($rawWilayah);
+
         $telecom = [];
         if ($phone !== '') {
             $telecom[] = [
@@ -619,7 +753,7 @@ class OrganizationMappingService
 
         $adminExt = [];
         foreach (['province', 'city', 'district', 'village'] as $codeKey) {
-            $val = trim((string)($profile['wilayah'][$codeKey] ?? ''));
+            $val = trim((string)($resolvedWilayah[$codeKey] ?? ''));
             if ($val !== '') {
                 $adminExt[] = [
                     'url'       => $codeKey,

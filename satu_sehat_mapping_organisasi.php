@@ -661,6 +661,32 @@ include 'layout/header.php';
                         <input type="text" id="fPostalCode" placeholder="Contoh: 35375">
                     </div>
 
+                    <div class="form-group full" style="border-top:1px dashed var(--border); padding-top:10px; margin-top:2px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <label style="margin:0;">Kode Wilayah Administratif (Format Kemendagri)</label>
+                            <button type="button" class="org-btn org-btn-outline org-btn-sm" id="btnPullRootWilayah" onclick="pullRootWilayah()">
+                                <i class="fas fa-magic"></i> Tarik dari Profil Root SATUSEHAT
+                            </button>
+                        </div>
+                        <span class="hint">Wajib kode Kemendagri (Kecamatan 6 digit, Desa/Kelurahan 10 digit). Jika kode BPS masih terisi, sistem otomatis mengonversi saat kirim.</span>
+                    </div>
+                    <div class="form-group">
+                        <label>Kode Provinsi (2 digit)</label>
+                        <input type="text" id="fWilProv" placeholder="Contoh: 18">
+                    </div>
+                    <div class="form-group">
+                        <label>Kode Kab/Kota (4 digit)</label>
+                        <input type="text" id="fWilCity" placeholder="Contoh: 1810">
+                    </div>
+                    <div class="form-group">
+                        <label>Kode Kecamatan (6 digit Kemendagri)</label>
+                        <input type="text" id="fWilDist" placeholder="Contoh: 181001">
+                    </div>
+                    <div class="form-group">
+                        <label>Kode Kelurahan/Desa (10 digit Kemendagri)</label>
+                        <input type="text" id="fWilVill" placeholder="Contoh: 1810012015">
+                    </div>
+
                     <div class="form-group full" id="fActiveWrap" style="display:none;">
                         <label class="form-check-row">
                             <input type="checkbox" id="fActive" checked>
@@ -1053,6 +1079,10 @@ function openSendModal(depId) {
     document.getElementById('fAddressLine').value = p.alamat_instansi || '';
     document.getElementById('fCityName').value = p.kabupaten || '';
     document.getElementById('fPostalCode').value = p.wilayah?.postal_code || '';
+    document.getElementById('fWilProv').value = p.wilayah?.province || '';
+    document.getElementById('fWilCity').value = p.wilayah?.city || '';
+    document.getElementById('fWilDist').value = p.wilayah?.district || '';
+    document.getElementById('fWilVill').value = p.wilayah?.village || '';
     document.getElementById('fActive').checked = true;
     document.getElementById('fActiveWrap').style.display = 'none';
     document.getElementById('fResponseBox').style.display = 'none';
@@ -1085,6 +1115,10 @@ async function openEditModal(depId) {
     document.getElementById('fAddressLine').value = p.alamat_instansi || '';
     document.getElementById('fCityName').value = p.kabupaten || '';
     document.getElementById('fPostalCode').value = p.wilayah?.postal_code || '';
+    document.getElementById('fWilProv').value = p.wilayah?.province || '';
+    document.getElementById('fWilCity').value = p.wilayah?.city || '';
+    document.getElementById('fWilDist').value = p.wilayah?.district || '';
+    document.getElementById('fWilVill').value = p.wilayah?.village || '';
     document.getElementById('fActive').checked = true;
     document.getElementById('fActiveWrap').style.display = 'block';
     document.getElementById('fResponseBox').style.display = 'none';
@@ -1121,6 +1155,16 @@ async function openEditModal(depId) {
             if (r.address?.[0]?.city) document.getElementById('fCityName').value = r.address[0].city;
             if (r.address?.[0]?.postalCode) document.getElementById('fPostalCode').value = r.address[0].postalCode;
 
+            const admExt = (r.address?.[0]?.extension || []).find(ex => String(ex.url || '').includes('administrativeCode'));
+            if (admExt && Array.isArray(admExt.extension)) {
+                admExt.extension.forEach(sub => {
+                    if (sub.url === 'province' && sub.valueCode) document.getElementById('fWilProv').value = sub.valueCode;
+                    if (sub.url === 'city' && sub.valueCode) document.getElementById('fWilCity').value = sub.valueCode;
+                    if (sub.url === 'district' && sub.valueCode) document.getElementById('fWilDist').value = sub.valueCode;
+                    if (sub.url === 'village' && sub.valueCode) document.getElementById('fWilVill').value = sub.valueCode;
+                });
+            }
+
             notice.innerHTML = `<i class="fas fa-check-circle"></i> Data saat ini berhasil dimuat dari SATUSEHAT (<code>PUT /Organization/${esc(dept.id_organisasi_satusehat)}</code>).`;
         } else {
             notice.innerHTML = `<i class="fas fa-exclamation-circle"></i> Tidak dapat memuat data live (${esc(res.message || '')}). Menggunakan data default SIMRS.`;
@@ -1154,6 +1198,10 @@ async function submitOrgForm(e) {
             address_line: document.getElementById('fAddressLine').value,
             city_name: document.getElementById('fCityName').value,
             postal_code: document.getElementById('fPostalCode').value,
+            province: document.getElementById('fWilProv').value.trim(),
+            city: document.getElementById('fWilCity').value.trim(),
+            district: document.getElementById('fWilDist').value.trim(),
+            village: document.getElementById('fWilVill').value.trim(),
         });
 
         if (res.success) {
@@ -1171,6 +1219,29 @@ async function submitOrgForm(e) {
                         : JSON.stringify(res.response_data, null, 2);
             }
         }
+    } catch (err) {
+        showToast(err.message, 'err');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = oldHtml;
+    }
+}
+
+async function pullRootWilayah() {
+    const btn = document.getElementById('btnPullRootWilayah');
+    btn.disabled = true;
+    const oldHtml = btn.innerHTML;
+    btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> Menarik...`;
+    try {
+        const res = await apiGet({ action: 'root_wilayah' });
+        if (!res.success || !res.wilayah) throw new Error(res.message || 'Gagal menarik kode wilayah.');
+        const w = res.wilayah;
+        if (w.province) document.getElementById('fWilProv').value = w.province;
+        if (w.city) document.getElementById('fWilCity').value = w.city;
+        if (w.district) document.getElementById('fWilDist').value = w.district;
+        if (w.village) document.getElementById('fWilVill').value = w.village;
+        if (w.postal_code && !document.getElementById('fPostalCode').value) document.getElementById('fPostalCode').value = w.postal_code;
+        showToast(`Kode wilayah Kemendagri berhasil ditarik (${w.province}/${w.city}/${w.district}/${w.village}).`, 'ok');
     } catch (err) {
         showToast(err.message, 'err');
     } finally {

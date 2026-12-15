@@ -38,6 +38,14 @@ try {
             echo json_encode(array_merge(['success' => true], $data), JSON_UNESCAPED_UNICODE);
             break;
 
+        case 'root_wilayah':
+            $data = $svc->getRootAdministrativeCodes();
+            echo json_encode([
+                'success' => true,
+                'wilayah' => $data,
+            ], JSON_UNESCAPED_UNICODE);
+            break;
+
         case 'create_department':
             if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
                 throw new RuntimeException('Method harus POST.');
@@ -71,6 +79,10 @@ try {
                 'address_line' => trim((string)($_POST['address_line'] ?? '')),
                 'city_name'    => trim((string)($_POST['city_name'] ?? '')),
                 'postal_code'  => trim((string)($_POST['postal_code'] ?? '')),
+                'province'     => trim((string)($_POST['province'] ?? '')),
+                'city'         => trim((string)($_POST['city'] ?? '')),
+                'district'     => trim((string)($_POST['district'] ?? '')),
+                'village'      => trim((string)($_POST['village'] ?? '')),
             ];
             $result = $svc->createAndMap($depId, $opts);
             echo json_encode($result, JSON_UNESCAPED_UNICODE);
@@ -95,6 +107,10 @@ try {
                 'address_line' => trim((string)($_POST['address_line'] ?? '')),
                 'city_name'    => trim((string)($_POST['city_name'] ?? '')),
                 'postal_code'  => trim((string)($_POST['postal_code'] ?? '')),
+                'province'     => trim((string)($_POST['province'] ?? '')),
+                'city'         => trim((string)($_POST['city'] ?? '')),
+                'district'     => trim((string)($_POST['district'] ?? '')),
+                'village'      => trim((string)($_POST['village'] ?? '')),
             ];
             $result = $svc->updateMapping($depId, $opts);
             echo json_encode($result, JSON_UNESCAPED_UNICODE);

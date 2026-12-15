@@ -148,6 +148,16 @@ class SatuSehatClient
 
     public function request(string $method, string $endpoint, ?array $payload = null, bool $retried = false): array
     {
+        $url = $this->fhirUrl . '/' . ltrim($endpoint, '/');
+        return $this->requestAbsolute($method, $url, $payload, $retried);
+    }
+
+    /**
+     * Request ke URL absolut SATUSEHAT (misalnya Master Data Wilayah /masterdata/v1/...)
+     * menggunakan token OAuth2 dan auto-retry 401 yang sama.
+     */
+    public function requestAbsolute(string $method, string $url, ?array $payload = null, bool $retried = false): array
+    {
         $tokenRes = $this->getToken($retried);
         if (!$tokenRes['success']) {
             return [
@@ -161,7 +171,6 @@ class SatuSehatClient
             ];
         }
 
-        $url = $this->fhirUrl . '/' . ltrim($endpoint, '/');
         $jsonBody = $payload !== null ? json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null;
         $headers = [
             'Authorization: Bearer ' . $tokenRes['token'],
@@ -177,7 +186,7 @@ class SatuSehatClient
         if ($res['http_code'] === 401 && !$retried) {
             $this->memToken = null;
             $this->store->clearToken();
-            return $this->request($method, $endpoint, $payload, true);
+            return $this->requestAbsolute($method, $url, $payload, true);
         }
 
         $decoded = json_decode($res['body'], true);
