@@ -60,11 +60,11 @@ include 'layout/header.php';
         </div>
     </a>
     <a href="satu_sehat_mapping_organisasi.php" style="text-decoration: none; color: inherit;">
-        <div class="card stat-card primary" style="background-color: #17a2b8;">
+        <div class="card stat-card primary">
             <div class="card-icon"><i class="fas fa-sitemap"></i></div>
             <div class="card-info">
-                <h3>Mapping Poli</h3>
-                <p>Kelola Departemen / Ruangan</p>
+                <h3>Mapping Organisasi</h3>
+                <p>Kelola Mapping Departemen ke SATUSEHAT</p>
             </div>
         </div>
     </a>

@@ -25,6 +25,12 @@ if (!isset($current_page)) {
                 <i class="fas fa-user-injured"></i> Monitoring Per Pasien
             </a>
         </li>
+        <li class="menu-header">Master &amp; Mapping</li>
+        <li>
+            <a href="satu_sehat_mapping_organisasi.php" class="<?php echo ($current_page == 'mapping_organisasi') ? 'active' : ''; ?>">
+                <i class="fas fa-sitemap"></i> Mapping Organisasi
+            </a>
+        </li>
         <li class="menu-header">Integrasi Module</li>
         <li>
             <a href="satu_sehat_kirim_encounter.php" class="<?php echo ($current_page == 'encounter') ? 'active' : ''; ?>">
