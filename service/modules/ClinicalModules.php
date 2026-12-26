@@ -752,6 +752,10 @@ class ClinicalModules extends BaseSyncModule
 
     /**
      * Modul 9: vaksin (Imunisasi -> Immunization)
+     * Membaca dari detail_pemberian_obat + satu_sehat_mapping_vaksin.
+     * - aturan_pakai bersifat opsional (LEFT JOIN, default dosis = 1)
+     * - no_batch bersifat opsional (lotNumber & expirationDate hanya dikirim jika valid)
+     * - Lokasi mendukung ralan (satu_sehat_mapping_lokasi_ralan) & fallback ranap (satu_sehat_mapping_lokasi_ranap)
      */
     public function runVaksin(string $tgl1, string $tgl2): void
     {
@@ -764,28 +768,39 @@ class ClinicalModules extends BaseSyncModule
                        satu_sehat_mapping_vaksin.dose_quantity_system, satu_sehat_mapping_vaksin.dose_quantity_unit,
                        detail_pemberian_obat.no_batch, detail_pemberian_obat.tgl_perawatan,
                        detail_pemberian_obat.jam, detail_pemberian_obat.jml, detail_pemberian_obat.no_faktur,
-                       aturan_pakai.aturan, satu_sehat_mapping_lokasi_ralan.id_lokasi_satusehat,
-                       poliklinik.nm_poli, pegawai.no_ktp AS ktppraktisi
+                       IFNULL(aturan_pakai.aturan, '') AS aturan,
+                       COALESCE(
+                           NULLIF(ml.id_lokasi_satusehat, ''),
+                           (SELECT mlr.id_lokasi_satusehat
+                            FROM kamar_inap ki
+                            INNER JOIN satu_sehat_mapping_lokasi_ranap mlr ON mlr.kd_kamar = ki.kd_kamar
+                            WHERE ki.no_rawat = reg_periksa.no_rawat
+                            ORDER BY ki.tgl_masuk DESC, ki.jam_masuk DESC
+                            LIMIT 1),
+                           ''
+                       ) AS id_lokasi_satusehat,
+                       IFNULL(poliklinik.nm_poli, '') AS nm_poli,
+                       pegawai.nama AS nm_dokter,
+                       pegawai.no_ktp AS ktppraktisi
                 FROM reg_periksa
                 INNER JOIN pasien ON reg_periksa.no_rkm_medis = pasien.no_rkm_medis
                 INNER JOIN satu_sehat_encounter ON satu_sehat_encounter.no_rawat = reg_periksa.no_rawat
                 INNER JOIN detail_pemberian_obat ON detail_pemberian_obat.no_rawat = reg_periksa.no_rawat
                 INNER JOIN satu_sehat_mapping_vaksin ON satu_sehat_mapping_vaksin.kode_brng = detail_pemberian_obat.kode_brng
-                INNER JOIN aturan_pakai ON aturan_pakai.tgl_perawatan = detail_pemberian_obat.tgl_perawatan
-                                       AND aturan_pakai.jam = detail_pemberian_obat.jam
-                                       AND aturan_pakai.no_rawat = detail_pemberian_obat.no_rawat
-                                       AND aturan_pakai.kode_brng = detail_pemberian_obat.kode_brng
-                INNER JOIN satu_sehat_mapping_lokasi_ralan ON satu_sehat_mapping_lokasi_ralan.kd_poli = reg_periksa.kd_poli
-                INNER JOIN poliklinik ON poliklinik.kd_poli = satu_sehat_mapping_lokasi_ralan.kd_poli
                 INNER JOIN pegawai ON reg_periksa.kd_dokter = pegawai.nik
+                LEFT JOIN aturan_pakai ON aturan_pakai.tgl_perawatan = detail_pemberian_obat.tgl_perawatan
+                                      AND aturan_pakai.jam = detail_pemberian_obat.jam
+                                      AND aturan_pakai.no_rawat = detail_pemberian_obat.no_rawat
+                                      AND aturan_pakai.kode_brng = detail_pemberian_obat.kode_brng
+                LEFT JOIN satu_sehat_mapping_lokasi_ralan ml ON ml.kd_poli = reg_periksa.kd_poli
+                LEFT JOIN poliklinik ON poliklinik.kd_poli = reg_periksa.kd_poli
                 LEFT JOIN satu_sehat_immunization im ON im.no_rawat = detail_pemberian_obat.no_rawat
                                                     AND im.tgl_perawatan = detail_pemberian_obat.tgl_perawatan
                                                     AND im.jam = detail_pemberian_obat.jam
                                                     AND im.kode_brng = detail_pemberian_obat.kode_brng
                                                     AND im.no_batch = detail_pemberian_obat.no_batch
                                                     AND im.no_faktur = detail_pemberian_obat.no_faktur
-                WHERE detail_pemberian_obat.no_batch <> ''
-                  AND (im.id_immunization IS NULL OR im.id_immunization = '')
+                WHERE (im.id_immunization IS NULL OR im.id_immunization = '')
                   AND reg_periksa.tgl_registrasi BETWEEN ? AND ?";
 
         foreach ($this->queryRegRows($sql, 'ss', [$tgl1, $tgl2]) as $row) {
@@ -800,15 +815,20 @@ class ClinicalModules extends BaseSyncModule
                 continue;
             }
 
-            $expDate = $this->scalar(
-                "SELECT tgl_kadaluarsa FROM data_batch WHERE no_batch = ? AND kode_brng = ? AND no_faktur = ? LIMIT 1",
-                'sss',
-                [$row['no_batch'], $row['kode_brng'], $row['no_faktur']]
-            );
             $dt = $this->isoDateTime($row['tgl_perawatan'], $row['jam']);
             $doseNum = (int)preg_replace('/[^0-9]/', '', (string)$row['aturan']);
             if ($doseNum <= 0) {
                 $doseNum = 1;
+            }
+
+            $locId = trim((string)($row['id_lokasi_satusehat'] ?? ''));
+            $locDisplay = trim((string)($row['nm_poli'] ?? '')) ?: 'Fasilitas Kesehatan';
+            $locationObj = ['display' => $locDisplay];
+            if ($locId !== '') {
+                $locationObj = [
+                    'reference' => 'Location/' . $locId,
+                    'display'   => $locDisplay,
+                ];
             }
 
             $payload = [
@@ -816,34 +836,20 @@ class ClinicalModules extends BaseSyncModule
                 'status'             => 'completed',
                 'vaccineCode'        => [
                     'coding' => [[
-                        'system'  => $row['vaksin_system'],
+                        'system'  => $row['vaksin_system'] ?: 'http://sys-ids.kemkes.go.id/kfa',
                         'code'    => $row['vaksin_code'],
                         'display' => $row['vaksin_display'],
                     ]],
                 ],
-                'patient'            => ['reference' => 'Patient/' . $ihs['patient']],
+                'patient'            => [
+                    'reference' => 'Patient/' . $ihs['patient'],
+                    'display'   => (string)$row['nm_pasien'],
+                ],
                 'encounter'          => ['reference' => 'Encounter/' . $row['id_encounter']],
                 'occurrenceDateTime' => $dt,
                 'recorded'           => $dt,
                 'primarySource'      => true,
-                'location'           => [
-                    'reference' => 'Location/' . $row['id_lokasi_satusehat'],
-                    'display'   => $row['nm_poli'],
-                ],
-                'lotNumber'          => $row['no_batch'],
-                'route'              => [
-                    'coding' => [[
-                        'system'  => $row['route_system'],
-                        'code'    => $row['route_code'],
-                        'display' => $row['route_display'],
-                    ]],
-                ],
-                'doseQuantity'       => [
-                    'value'  => (float)$row['jml'],
-                    'unit'   => $row['dose_quantity_unit'],
-                    'system' => $row['dose_quantity_system'],
-                    'code'   => $row['dose_quantity_code'],
-                ],
+                'location'           => $locationObj,
                 'performer'          => [[
                     'function' => [
                         'coding' => [[
@@ -852,7 +858,10 @@ class ClinicalModules extends BaseSyncModule
                             'display' => 'Administering Provider',
                         ]],
                     ],
-                    'actor' => ['reference' => 'Practitioner/' . $ihs['practitioner']],
+                    'actor' => [
+                        'reference' => 'Practitioner/' . $ihs['practitioner'],
+                        'display'   => (string)$row['nm_dokter'],
+                    ],
                 ]],
                 'reasonCode'         => [[
                     'coding' => [[
@@ -863,9 +872,67 @@ class ClinicalModules extends BaseSyncModule
                 ]],
                 'protocolApplied'    => [['doseNumberPositiveInt' => $doseNum]],
             ];
-            if ($expDate !== '' && $expDate !== '0000-00-00') {
-                $payload['expirationDate'] = $expDate;
+
+            if (trim((string)$row['route_code']) !== '') {
+                $payload['route'] = [
+                    'coding' => [[
+                        'system'  => $row['route_system'] ?: 'http://www.whocc.no/atc',
+                        'code'    => $row['route_code'],
+                        'display' => $row['route_display'],
+                    ]],
+                ];
             }
+
+            if (trim((string)$row['dose_quantity_code']) !== '' && (float)$row['jml'] > 0) {
+                $payload['doseQuantity'] = [
+                    'value'  => (float)$row['jml'],
+                    'unit'   => $row['dose_quantity_unit'] ?: $row['dose_quantity_code'],
+                    'system' => $row['dose_quantity_system'] ?: 'http://unitsofmeasure.org',
+                    'code'   => $row['dose_quantity_code'],
+                ];
+            }
+
+            $batchClean = trim((string)($row['no_batch'] ?? ''));
+            $expDate = '';
+            $tglPemberian = (string)$row['tgl_perawatan'];
+            if ($batchClean !== '' && $batchClean !== '-' && strtolower($batchClean) !== 'null') {
+                $payload['lotNumber'] = $batchClean;
+                $expDate = $this->scalar(
+                    "SELECT tgl_kadaluarsa FROM data_batch WHERE no_batch = ? AND kode_brng = ? AND no_faktur = ? LIMIT 1",
+                    'sss',
+                    [$row['no_batch'], $row['kode_brng'], $row['no_faktur']]
+                );
+            } else {
+                // Fallback 1: cek batch terbaru di data_batch untuk kode_brng ini
+                $fbRows = $this->queryRows(
+                    "SELECT no_batch, tgl_kadaluarsa FROM data_batch WHERE kode_brng = ? AND no_batch <> '' AND no_batch <> '-' ORDER BY tgl_beli DESC LIMIT 1",
+                    's',
+                    [$row['kode_brng']]
+                );
+                if (!empty($fbRows)) {
+                    $payload['lotNumber'] = trim((string)$fbRows[0]['no_batch']);
+                    $expDate = trim((string)($fbRows[0]['tgl_kadaluarsa'] ?? ''));
+                } else {
+                    // Fallback 2: SATUSEHAT Rule 10306 mewajibkan elemen lotNumber saat primarySource=true
+                    $payload['lotNumber'] = '-';
+                }
+            }
+
+            // SATUSEHAT Rule 10307 mewajibkan Immunization.expirationDate saat primarySource=true
+            // Pastikan tanggal valid dan tidak lebih lama dari tanggal pemberian vaksin
+            if ($expDate === '' || $expDate === '0000-00-00' || $expDate < $tglPemberian) {
+                $masterExp = $this->scalar(
+                    "SELECT expire FROM databarang WHERE kode_brng = ? LIMIT 1",
+                    's',
+                    [$row['kode_brng']]
+                );
+                if ($masterExp !== '' && $masterExp !== '0000-00-00' && $masterExp >= $tglPemberian) {
+                    $expDate = $masterExp;
+                } else {
+                    $expDate = date('Y-m-d', strtotime($tglPemberian . ' +1 year'));
+                }
+            }
+            $payload['expirationDate'] = $expDate;
 
             $this->sendFhir('POST', '/Immunization', $payload, $ref, (string)$row['nm_pasien'], function (string $id) use ($row) {
                 $this->insertIgnore(

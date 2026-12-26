@@ -86,9 +86,35 @@ abstract class BaseSyncModule
         }
 
         if ($extra !== '') {
-            if (preg_match('/\b(GROUP\s+BY|ORDER\s+BY)\b/i', $sql, $m, PREG_OFFSET_CAPTURE)) {
-                $pos = $m[0][1];
-                $sql = substr($sql, 0, $pos) . $extra . ' ' . substr($sql, $pos);
+            // Cari GROUP BY / ORDER BY pada level query terluar (depth tanda kurung = 0)
+            // agar ORDER BY di dalam subquery SELECT/WHERE tidak ikut tersisipi filter.
+            $insertPos = null;
+            $len = strlen($sql);
+            $depth = 0;
+            $inSingle = false;
+            for ($i = 0; $i < $len; $i++) {
+                $ch = $sql[$i];
+                if ($ch === "'" && ($i === 0 || $sql[$i - 1] !== '\\')) {
+                    $inSingle = !$inSingle;
+                    continue;
+                }
+                if ($inSingle) {
+                    continue;
+                }
+                if ($ch === '(') {
+                    $depth++;
+                } elseif ($ch === ')') {
+                    if ($depth > 0) $depth--;
+                } elseif ($depth === 0) {
+                    if (preg_match('/\G\b(?:GROUP\s+BY|ORDER\s+BY)\b/i', $sql, $m, 0, $i)) {
+                        $insertPos = $i;
+                        break;
+                    }
+                }
+            }
+
+            if ($insertPos !== null) {
+                $sql = substr($sql, 0, $insertPos) . $extra . ' ' . substr($sql, $insertPos);
             } else {
                 $sql .= $extra;
             }

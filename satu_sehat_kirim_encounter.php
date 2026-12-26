@@ -30,7 +30,180 @@ if ($row_instansi = mysqli_fetch_assoc($result_instansi)) {
 
 // Handle AJAX Request untuk SATUSEHAT Encounter
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
+
+    if ($_POST['action'] === 'cari_no_rawat') {
+        $no_rawat = trim($_POST['no_rawat'] ?? '');
+        if ($no_rawat === '') {
+            echo json_encode(['success' => false, 'message' => 'Nomor Rawat wajib diisi.']);
+            exit();
+        }
+        $row = fetchEncounterSimrsRow($koneksi, $no_rawat);
+        if (!$row) {
+            echo json_encode(['success' => false, 'message' => 'Nomor Rawat "' . $no_rawat . '" tidak ditemukan di tabel reg_periksa.']);
+            exit();
+        }
+        echo json_encode(['success' => true, 'data' => $row], JSON_UNESCAPED_UNICODE);
+        exit();
+    }
+
+    if ($_POST['action'] === 'kirim_encounter_norawat') {
+        $no_rawat = trim($_POST['no_rawat'] ?? '');
+        $status = trim($_POST['status'] ?? 'arrived');
+        if (!in_array($status, ['arrived', 'in-progress', 'finished'], true)) {
+            $status = 'arrived';
+        }
+        if ($no_rawat === '') {
+            echo json_encode(['success' => false, 'message' => 'Nomor Rawat wajib diisi.']);
+            exit();
+        }
+
+        $row = fetchEncounterSimrsRow($koneksi, $no_rawat);
+        if (!$row) {
+            echo json_encode(['success' => false, 'message' => 'Nomor Rawat "' . $no_rawat . '" tidak ditemukan di tabel reg_periksa.']);
+            exit();
+        }
+
+        $existingId = trim((string)$row['id_encounter']);
+        if ($existingId !== '' && $status !== 'finished') {
+            echo json_encode([
+                'success' => true,
+                'already_exists' => true,
+                'id_encounter' => $existingId,
+                'message' => 'Encounter untuk ' . $no_rawat . ' sudah pernah terkirim (ID: ' . $existingId . '). Pilih status "finished" jika ingin melakukan update PUT.',
+                'data' => $row,
+            ], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+
+        if (!$row['has_nik_pasien']) {
+            echo json_encode(['success' => false, 'message' => 'NIK Pasien tidak valid (harus 16 digit): "' . $row['ktp_pasien'] . '"', 'data' => $row], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        if (!$row['has_nik_dokter']) {
+            echo json_encode(['success' => false, 'message' => 'NIK Dokter tidak valid (harus 16 digit): "' . $row['ktp_dokter'] . '"', 'data' => $row], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        if (!$row['has_lokasi']) {
+            echo json_encode(['success' => false, 'message' => 'Lokasi poli (' . $row['kd_poli'] . ' - ' . $row['nm_poli'] . ') maupun kamar inap belum ter-mapping di satu_sehat_mapping_lokasi_ralan / ranap.', 'data' => $row], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+
+        $token_res = getSatuSehatToken();
+        if (!$token_res['success']) {
+            echo json_encode(['success' => false, 'step' => 'token', 'message' => $token_res['message'], 'response' => $token_res['response'] ?? null]);
+            exit();
+        }
+        $token = $token_res['token'];
+
+        $patRes = searchPatientByNIK($token, $row['ktp_pasien']);
+        if (!$patRes['success'] || empty($patRes['id'])) {
+            echo json_encode(['success' => false, 'step' => 'lookup_patient', 'message' => $patRes['message'] ?? 'IHS Pasien tidak ditemukan di SATUSEHAT.']);
+            exit();
+        }
+
+        $pracRes = searchPractitionerByNIK($token, $row['ktp_dokter']);
+        if (!$pracRes['success'] || empty($pracRes['id'])) {
+            echo json_encode(['success' => false, 'step' => 'lookup_practitioner', 'message' => $pracRes['message'] ?? 'IHS Dokter tidak ditemukan di SATUSEHAT.']);
+            exit();
+        }
+
+        $startIso = $row['start_iso'];
+        $endIso = $row['end_iso'] ?: $startIso;
+        $method = ($existingId !== '') ? 'PUT' : 'POST';
+
+        $payload = ['resourceType' => 'Encounter'];
+        if ($existingId !== '') {
+            $payload['id'] = $existingId;
+        }
+        $payload += [
+            'status' => $status,
+            'class' => [
+                'system'  => 'http://terminology.hl7.org/CodeSystem/v3-ActCode',
+                'code'    => $row['class_code'],
+                'display' => $row['class_display'],
+            ],
+            'subject' => [
+                'reference' => 'Patient/' . $patRes['id'],
+                'display'   => $patRes['name'] ?: $row['nm_pasien'],
+            ],
+            'participant' => [[
+                'type' => [[
+                    'coding' => [[
+                        'system'  => 'http://terminology.hl7.org/CodeSystem/v3-ParticipationType',
+                        'code'    => 'ATND',
+                        'display' => 'attender',
+                    ]],
+                ]],
+                'individual' => [
+                    'reference' => 'Practitioner/' . $pracRes['id'],
+                    'display'   => $pracRes['name'] ?: $row['nm_dokter'],
+                ],
+            ]],
+            'period' => ['start' => $startIso],
+            'location' => [[
+                'location' => [
+                    'reference' => 'Location/' . $row['location_id'],
+                    'display'   => $row['location_display'],
+                ],
+            ]],
+            'statusHistory' => [[
+                'status' => 'arrived',
+                'period' => ['start' => $startIso, 'end' => $endIso],
+            ]],
+            'serviceProvider' => ['reference' => 'Organization/' . $ORGANIZATIONID],
+            'identifier' => [[
+                'system' => 'http://sys-ids.kemkes.go.id/encounter/' . $ORGANIZATIONID,
+                'value'  => $row['no_rawat'],
+            ]],
+        ];
+
+        if ($status === 'finished') {
+            $payload['period']['end'] = $endIso;
+            $payload['statusHistory'][] = [
+                'status' => 'finished',
+                'period' => ['start' => $endIso, 'end' => $endIso],
+            ];
+        }
+
+        $send_res = sendEncounter($token, $payload, $method, $existingId);
+        $db_saved = false;
+        $db_error = '';
+        $id_encounter = $send_res['response']['id'] ?? $existingId;
+
+        if ($send_res['success'] && !empty($id_encounter)) {
+            $save_stmt = $koneksi->prepare(
+                "INSERT INTO satu_sehat_encounter (no_rawat, id_encounter) VALUES (?, ?)
+                 ON DUPLICATE KEY UPDATE id_encounter = VALUES(id_encounter)"
+            );
+            if ($save_stmt) {
+                $save_stmt->bind_param("ss", $no_rawat, $id_encounter);
+                if ($save_stmt->execute()) {
+                    $db_saved = true;
+                } else {
+                    $db_error = $save_stmt->error;
+                }
+                $save_stmt->close();
+            } else {
+                $db_error = $koneksi->error;
+            }
+        }
+
+        echo json_encode([
+            'success'      => $send_res['success'],
+            'step'         => 'send',
+            'method'       => $method,
+            'http_code'    => $send_res['http_code'] ?? null,
+            'id_encounter' => $id_encounter,
+            'message'      => $send_res['message'],
+            'response'     => $send_res['response'] ?? null,
+            'payload_sent' => $payload,
+            'db_saved'     => $db_saved,
+            'db_error'     => $db_error,
+            'data'         => $row,
+        ], JSON_UNESCAPED_UNICODE);
+        exit();
+    }
 
     if ($_POST['action'] === 'kirim_encounter') {
         $payload_raw = $_POST['payload'] ?? '';
@@ -194,14 +367,126 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
 
     if ($_POST['action'] === 'clear_token') {
-        unset($_SESSION['satu_sehat_token']);
-        unset($_SESSION['satu_sehat_token_expires']);
-        echo json_encode(['success' => true, 'message' => 'Cache access token SATUSEHAT berhasil dibersihkan.']);
+        unset($_SESSION['satu_sehat_token'], $_SESSION['satu_sehat_token_expires'], $_SESSION['ss_ihs_patient'], $_SESSION['ss_ihs_practitioner']);
+        echo json_encode(['success' => true, 'message' => 'Cache access token & IHS SATUSEHAT berhasil dibersihkan.']);
         exit();
     }
 
     echo json_encode(['success' => false, 'message' => 'Aksi tidak dikenal']);
     exit();
+}
+
+/**
+ * Ambil data kunjungan SIMRS berdasarkan no_rawat (termasuk fallback lokasi Ranap via kamar_inap)
+ */
+function fetchEncounterSimrsRow($koneksi, $no_rawat) {
+    $sql = "SELECT rp.no_rawat, rp.no_rkm_medis, rp.tgl_registrasi, rp.jam_reg,
+                   rp.kd_poli, rp.kd_dokter, rp.status_lanjut, rp.status_bayar,
+                   pas.nm_pasien, IFNULL(pas.no_ktp, '') AS ktp_pasien,
+                   IFNULL(peg.nama, '') AS nm_dokter, IFNULL(peg.no_ktp, '') AS ktp_dokter,
+                   IFNULL(pol.nm_poli, rp.kd_poli) AS nm_poli,
+                   IFNULL(se.id_encounter, '') AS id_encounter,
+                   IFNULL(ml.id_lokasi_satusehat, '') AS loc_ralan,
+                   IFNULL((SELECT mlr.id_lokasi_satusehat
+                           FROM kamar_inap ki
+                           INNER JOIN satu_sehat_mapping_lokasi_ranap mlr ON mlr.kd_kamar = ki.kd_kamar
+                           WHERE ki.no_rawat = rp.no_rawat AND mlr.id_lokasi_satusehat <> ''
+                           ORDER BY ki.tgl_masuk DESC, ki.jam_masuk DESC
+                           LIMIT 1), '') AS loc_ranap,
+                   IFNULL((SELECT CONCAT(IFNULL(b.nm_bangsal, ''), ' ', ki.kd_kamar)
+                           FROM kamar_inap ki
+                           INNER JOIN satu_sehat_mapping_lokasi_ranap mlr ON mlr.kd_kamar = ki.kd_kamar
+                           LEFT JOIN kamar k ON k.kd_kamar = ki.kd_kamar
+                           LEFT JOIN bangsal b ON b.kd_bangsal = k.kd_bangsal
+                           WHERE ki.no_rawat = rp.no_rawat AND mlr.id_lokasi_satusehat <> ''
+                           ORDER BY ki.tgl_masuk DESC, ki.jam_masuk DESC
+                           LIMIT 1), '') AS loc_ranap_name,
+                   IFNULL((SELECT CONCAT(ki.tgl_keluar, 'T', ki.jam_keluar, '+07:00')
+                           FROM kamar_inap ki
+                           WHERE ki.no_rawat = rp.no_rawat AND ki.tgl_keluar <> '0000-00-00'
+                           ORDER BY ki.tgl_keluar DESC, ki.jam_keluar DESC
+                           LIMIT 1), '') AS ranap_pulang_iso
+            FROM reg_periksa rp
+            INNER JOIN pasien pas ON pas.no_rkm_medis = rp.no_rkm_medis
+            LEFT JOIN pegawai peg ON peg.nik = rp.kd_dokter
+            LEFT JOIN poliklinik pol ON pol.kd_poli = rp.kd_poli
+            LEFT JOIN satu_sehat_encounter se ON se.no_rawat = rp.no_rawat
+            LEFT JOIN satu_sehat_mapping_lokasi_ralan ml ON ml.kd_poli = rp.kd_poli
+            WHERE rp.no_rawat = ?
+            LIMIT 1";
+    $stmt = $koneksi->prepare($sql);
+    if (!$stmt) {
+        return null;
+    }
+    $stmt->bind_param("s", $no_rawat);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    if (!$row) {
+        return null;
+    }
+
+    $kdPoli = strtoupper(trim((string)$row['kd_poli']));
+    $statusLanjut = trim((string)$row['status_lanjut']);
+    if ($kdPoli === 'IGDK') {
+        $classCode = 'EMER';
+        $classDisplay = 'emergency';
+    } elseif ($statusLanjut === 'Ralan') {
+        $classCode = 'AMB';
+        $classDisplay = 'ambulatory';
+    } else {
+        $classCode = 'IMP';
+        $classDisplay = 'inpatient encounter';
+    }
+
+    $locRalan = trim((string)$row['loc_ralan']);
+    $locRanap = trim((string)$row['loc_ranap']);
+    if ($locRalan !== '') {
+        $locationId = $locRalan;
+        $locationDisplay = trim((string)$row['nm_poli']);
+        $locationSource = 'ralan';
+    } elseif ($locRanap !== '') {
+        $locationId = $locRanap;
+        $locationDisplay = trim((string)$row['loc_ranap_name']) ?: trim((string)$row['nm_poli']);
+        $locationSource = 'ranap';
+    } else {
+        $locationId = '';
+        $locationDisplay = trim((string)$row['nm_poli']);
+        $locationSource = '';
+    }
+
+    $ktpPasien = trim((string)$row['ktp_pasien']);
+    $ktpDokter = trim((string)$row['ktp_dokter']);
+    $hasNikPasien = (bool)preg_match('/^\d{16}$/', $ktpPasien);
+    $hasNikDokter = (bool)preg_match('/^\d{16}$/', $ktpDokter);
+    $hasLokasi = ($locationId !== '');
+
+    $missing = [];
+    if (!$hasNikPasien) $missing[] = 'NIK Pasien bukan 16 digit (' . ($ktpPasien ?: 'kosong') . ')';
+    if (!$hasNikDokter) $missing[] = 'NIK Dokter bukan 16 digit (' . ($ktpDokter ?: 'kosong') . ')';
+    if (!$hasLokasi) $missing[] = 'Lokasi poli (' . $row['kd_poli'] . ') & kamar inap belum ter-mapping';
+
+    $jamReg = trim((string)$row['jam_reg']) ?: '00:00:00';
+    $startIso = $row['tgl_registrasi'] . 'T' . $jamReg . '+07:00';
+    $endIso = trim((string)$row['ranap_pulang_iso']) ?: $startIso;
+
+    $row['ktp_pasien'] = $ktpPasien;
+    $row['ktp_dokter'] = $ktpDokter;
+    $row['class_code'] = $classCode;
+    $row['class_display'] = $classDisplay;
+    $row['location_id'] = $locationId;
+    $row['location_display'] = $locationDisplay;
+    $row['location_source'] = $locationSource;
+    $row['start_input'] = $row['tgl_registrasi'] . 'T' . substr($jamReg, 0, 5);
+    $row['start_iso'] = $startIso;
+    $row['end_iso'] = $endIso;
+    $row['has_nik_pasien'] = $hasNikPasien;
+    $row['has_nik_dokter'] = $hasNikDokter;
+    $row['has_lokasi'] = $hasLokasi;
+    $row['ready'] = ($hasNikPasien && $hasNikDokter && $hasLokasi);
+    $row['missing_reasons'] = $missing;
+
+    return $row;
 }
 
 /**
@@ -270,18 +555,23 @@ function getSatuSehatToken() {
 }
 
 /**
- * Mengirim data Encounter ke FHIR server SATUSEHAT
+ * Mengirim data Encounter ke FHIR server SATUSEHAT (POST baru atau PUT update)
  */
-function sendEncounter($token, $payload) {
+function sendEncounter($token, $payload, $method = 'POST', $existingId = '') {
     global $URLFHIRSATUSEHAT;
 
-    $url = $URLFHIRSATUSEHAT . "/Encounter";
+    $isPut = (strtoupper($method) === 'PUT' && $existingId !== '');
+    $url = $URLFHIRSATUSEHAT . "/Encounter" . ($isPut ? "/" . rawurlencode($existingId) : "");
     $payload_string = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
     $ch = curl_init();
     curl_setopt($ch, CURLOPT_URL, $url);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_POST, true);
+    if ($isPut) {
+        curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'PUT');
+    } else {
+        curl_setopt($ch, CURLOPT_POST, true);
+    }
     curl_setopt($ch, CURLOPT_POSTFIELDS, $payload_string);
     curl_setopt($ch, CURLOPT_HTTPHEADER, [
         'Authorization: Bearer ' . $token,
@@ -978,7 +1268,7 @@ include 'layout/header.php';
         <div class="page-title-section">
             <div>
                 <h1><i class="fa-solid fa-user-nurse"></i> Kirim Encounter (Kunjungan Pasien)</h1>
-                <p style="color: var(--text-muted); margin-top: 4px; font-size: 14px;">Membuat data kunjungan/pemeriksaan pasien di rumah sakit pada platform SATUSEHAT.</p>
+                <p style="color: var(--text-muted); margin-top: 4px; font-size: 14px;">Cukup masukkan Nomor Rawat untuk mengambil data SIMRS secara otomatis atau kirim langsung ke SATUSEHAT.</p>
             </div>
             
             <div class="header-actions">
@@ -989,6 +1279,31 @@ include 'layout/header.php';
                     <i class="fa-solid fa-arrows-rotate"></i> Reset Token
                 </button>
             </div>
+        </div>
+
+        <!-- Quick No. Rawat Lookup & Send Card -->
+        <div style="background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.05); padding: 18px 22px; margin-bottom: 22px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+                <div style="font-size: 15px; font-weight: 700; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
+                    <i class="fa-solid fa-bolt" style="color: var(--primary);"></i>
+                    Kirim Cepat Encounter via Nomor Rawat
+                </div>
+                <span style="font-size: 12px; color: var(--text-muted);">Mendukung Ralan &amp; Ranap (otomatis fallback lokasi kamar inap, tanpa tunggu Sudah Bayar)</span>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+                <input type="text" id="quick_no_rawat" class="form-input" value="<?php echo htmlspecialchars(trim($_GET['no_rawat'] ?? '')); ?>" placeholder="Masukkan Nomor Rawat (contoh: 2026/01/18/000017)" style="flex: 1; min-width: 240px;">
+                <select id="quick_status" class="form-input" style="width: auto; min-width: 170px;">
+                    <option value="arrived">arrived (Tiba / Baru)</option>
+                    <option value="finished">finished (Selesai / Update)</option>
+                </select>
+                <button type="button" class="btn-outline" id="btn-load-norawat" onclick="loadNoRawatToForm()" style="padding: 10px 16px; color: var(--text-main); font-weight: 600;">
+                    <i class="fa-solid fa-database"></i> Muat ke Form
+                </button>
+                <button type="button" class="btn-primary" id="btn-quick-send-enc" onclick="quickSendEncounterByNoRawat()" style="padding: 10px 18px;">
+                    <i class="fa-solid fa-paper-plane"></i> Kirim Langsung
+                </button>
+            </div>
+            <div id="quick-norawat-result" style="display: none; margin-top: 12px; padding: 12px 14px; border-radius: 8px; background: #f8fafc; border: 1px solid var(--border); font-size: 13px;"></div>
         </div>
 
         <div class="workspace-grid">
@@ -1322,10 +1637,234 @@ include 'layout/header.php';
                 input.addEventListener('input', updateJSONFromForm);
                 input.addEventListener('change', updateJSONFromForm);
             });
+
+            const qInput = document.getElementById('quick_no_rawat');
+            if (qInput) {
+                qInput.addEventListener('keypress', function(e) {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        loadNoRawatToForm();
+                    }
+                });
+                if (qInput.value.trim() !== '') {
+                    loadNoRawatToForm();
+                }
+            }
             
             // Generate awal
             updateJSONFromForm();
         });
+
+        function escHtmlEnc(s) {
+            return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        }
+
+        function renderQuickResult(row, extraHtml = '') {
+            const box = document.getElementById('quick-norawat-result');
+            if (!row) {
+                box.style.display = 'none';
+                return;
+            }
+            const locLabel = row.location_source === 'ranap'
+                ? `<span style="color:#0f766e; font-weight:600;">Lokasi Ranap (kamar_inap)</span>`
+                : (row.location_source === 'ralan'
+                    ? `<span style="color:#0f766e; font-weight:600;">Lokasi Ralan</span>`
+                    : `<span style="color:#dc2626; font-weight:600;">Lokasi Belum Ter-mapping</span>`);
+            const encHtml = row.id_encounter
+                ? `<span style="background:#dcfce7; color:#166534; padding:2px 8px; border-radius:6px; font-weight:600;">Sudah Terkirim: <code>${escHtmlEnc(row.id_encounter)}</code></span>`
+                : `<span style="background:#fef3c7; color:#92400e; padding:2px 8px; border-radius:6px; font-weight:600;">Belum Terkirim</span>`;
+            const warnHtml = (row.missing_reasons && row.missing_reasons.length > 0)
+                ? `<div style="margin-top:6px; color:#b91c1c; font-weight:600;">⚠️ Kendala: ${escHtmlEnc(row.missing_reasons.join(' | '))}</div>`
+                : `<div style="margin-top:6px; color:#15803d; font-weight:600;">✅ Data SIMRS lengkap &amp; siap kirim ke SATUSEHAT.</div>`;
+
+            box.style.display = 'block';
+            box.innerHTML = `
+                <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; align-items:center;">
+                    <div>
+                        <strong>${escHtmlEnc(row.nm_pasien)}</strong> (RM: ${escHtmlEnc(row.no_rkm_medis)}) &bull;
+                        <code>${escHtmlEnc(row.no_rawat)}</code> &bull;
+                        ${escHtmlEnc(row.status_lanjut)} (${escHtmlEnc(row.class_code)}) &bull; ${escHtmlEnc(row.status_bayar)}
+                    </div>
+                    <div>${encHtml}</div>
+                </div>
+                <div style="margin-top:5px; color:#475569;">
+                    Poli/Unit: <b>${escHtmlEnc(row.nm_poli)}</b> (${escHtmlEnc(row.kd_poli)}) &bull;
+                    Dokter: <b>${escHtmlEnc(row.nm_dokter)}</b> &bull;
+                    ${locLabel}: <code>${escHtmlEnc(row.location_id || '-')}</code> (${escHtmlEnc(row.location_display || '-')})
+                </div>
+                ${warnHtml}
+                ${extraHtml}
+            `;
+        }
+
+        function loadNoRawatToForm() {
+            const noRawat = document.getElementById('quick_no_rawat').value.trim();
+            const box = document.getElementById('quick-norawat-result');
+            const btn = document.getElementById('btn-load-norawat');
+            if (!noRawat) {
+                box.style.display = 'block';
+                box.innerHTML = '<span style="color:#dc2626; font-weight:600;">⚠️ Silakan masukkan Nomor Rawat terlebih dahulu.</span>';
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Memuat...';
+
+            const fd = new FormData();
+            fd.append('action', 'cari_no_rawat');
+            fd.append('no_rawat', noRawat);
+
+            fetch('satu_sehat_kirim_encounter.php', {
+                method: 'POST',
+                body: fd,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            })
+            .then(r => r.json())
+            .then(res => {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-database"></i> Muat ke Form';
+                if (!res.success) {
+                    box.style.display = 'block';
+                    box.innerHTML = '<span style="color:#dc2626; font-weight:600;">❌ ' + escHtmlEnc(res.message) + '</span>';
+                    return;
+                }
+                const d = res.data;
+                renderQuickResult(d);
+
+                switchTab('form');
+                document.getElementById('no_rawat').value = d.no_rawat;
+                document.getElementById('identifier_value').value = d.no_rawat;
+                document.getElementById('status').value = document.getElementById('quick_status').value || 'arrived';
+                document.getElementById('class_code').value = d.class_code || 'AMB';
+                updateClassDisplay();
+
+                document.getElementById('patient_nik_lookup').value = d.ktp_pasien || '';
+                document.getElementById('patient_id').value = '';
+                document.getElementById('patient_name').value = d.nm_pasien || '';
+
+                document.getElementById('nakes_nik_lookup').value = d.ktp_dokter || '';
+                document.getElementById('practitioner_id').value = '';
+                document.getElementById('practitioner_name').value = d.nm_dokter || '';
+
+                document.getElementById('start_time').value = d.start_input || '';
+                document.getElementById('end_time').value = '';
+
+                document.getElementById('location_id').value = d.location_id || '';
+                document.getElementById('location_display').value = d.location_display || '';
+                document.getElementById('location_id_lookup').value = d.location_id || '';
+
+                updateJSONFromForm();
+
+                // Auto lookup IHS Pasien & Nakes jika NIK 16 digit valid
+                if (d.has_nik_pasien) {
+                    lookupPatientByNIK();
+                } else {
+                    const fb = document.getElementById('patient-lookup-feedback');
+                    fb.style.color = '#b45309';
+                    fb.textContent = '⚠️ NIK Pasien belum 16 digit (' + (d.ktp_pasien || 'kosong') + ').';
+                }
+                if (d.has_nik_dokter) {
+                    lookupPractitionerByNIK();
+                } else {
+                    const fb = document.getElementById('nakes-lookup-feedback');
+                    fb.style.color = '#b45309';
+                    fb.textContent = '⚠️ NIK Dokter belum 16 digit (' + (d.ktp_dokter || 'kosong') + ').';
+                }
+            })
+            .catch(err => {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-database"></i> Muat ke Form';
+                box.style.display = 'block';
+                box.innerHTML = '<span style="color:#dc2626; font-weight:600;">❌ Gagal memuat: ' + escHtmlEnc(err.message) + '</span>';
+            });
+        }
+
+        function quickSendEncounterByNoRawat() {
+            const noRawat = document.getElementById('quick_no_rawat').value.trim();
+            const status = document.getElementById('quick_status').value || 'arrived';
+            const box = document.getElementById('quick-norawat-result');
+            const btn = document.getElementById('btn-quick-send-enc');
+            if (!noRawat) {
+                box.style.display = 'block';
+                box.innerHTML = '<span style="color:#dc2626; font-weight:600;">⚠️ Silakan masukkan Nomor Rawat terlebih dahulu.</span>';
+                return;
+            }
+
+            const consoleArea = document.getElementById('console-output');
+            consoleArea.style.display = 'block';
+            resetSteps();
+            setStepStatus('step-validate', 'success');
+            setStepStatus('step-auth', 'active');
+
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Mengirim...';
+            const startTime = performance.now();
+
+            const fd = new FormData();
+            fd.append('action', 'kirim_encounter_norawat');
+            fd.append('no_rawat', noRawat);
+            fd.append('status', status);
+
+            fetch('satu_sehat_kirim_encounter.php', {
+                method: 'POST',
+                body: fd,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            })
+            .then(r => r.json())
+            .then(data => {
+                document.getElementById('response-time').textContent = 'Latency: ' + Math.round(performance.now() - startTime) + 'ms';
+                if (data.payload_sent) {
+                    liveJsonPreview.textContent = JSON.stringify(data.payload_sent, null, 2);
+                }
+
+                if (data.already_exists) {
+                    setStepStatus('step-auth', 'success');
+                    setStepStatus('step-send', 'success');
+                    setStepStatus('step-db', 'success');
+                    renderQuickResult(data.data, `<div style="margin-top:6px; color:#0369a1; font-weight:600;">ℹ️ ${escHtmlEnc(data.message)}</div>`);
+                    showConsoleSuccess(data.message, 200, { id_encounter: data.id_encounter });
+                    return;
+                }
+
+                if (data.step === 'token' && !data.success) {
+                    setStepStatus('step-auth', 'failed');
+                    setStepStatus('step-send', 'failed');
+                    setStepStatus('step-db', 'failed');
+                    showConsoleError(data.message, data.http_code || 401, data.response);
+                    return;
+                }
+                setStepStatus('step-auth', 'success');
+
+                if (data.success) {
+                    setStepStatus('step-send', 'success');
+                    setStepStatus('step-db', data.db_saved ? 'success' : 'failed');
+                    if (data.data) {
+                        data.data.id_encounter = data.id_encounter || data.data.id_encounter;
+                        renderQuickResult(data.data, `<div style="margin-top:6px; color:#15803d; font-weight:600;">✅ Berhasil terkirim (${escHtmlEnc(data.method || 'POST')})! ID Encounter: <code>${escHtmlEnc(data.id_encounter)}</code></div>`);
+                    }
+                    showConsoleSuccess(data.message + (data.db_saved ? ' & Tersimpan di satu_sehat_encounter.' : ''), data.http_code, data.response);
+                } else {
+                    setStepStatus('step-send', 'failed');
+                    setStepStatus('step-db', 'failed');
+                    if (data.data) {
+                        renderQuickResult(data.data, `<div style="margin-top:6px; color:#dc2626; font-weight:600;">❌ ${escHtmlEnc(data.message)}</div>`);
+                    } else {
+                        box.style.display = 'block';
+                        box.innerHTML = '<span style="color:#dc2626; font-weight:600;">❌ ' + escHtmlEnc(data.message) + '</span>';
+                    }
+                    showConsoleError(data.message, data.http_code, data.response);
+                }
+            })
+            .catch(err => {
+                setStepStatus('step-send', 'failed');
+                setStepStatus('step-db', 'failed');
+                showConsoleError('Error jaringan/server: ' + err.message, 500);
+            })
+            .finally(() => {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Kirim Langsung';
+            });
+        }
 
         function updateOrgIdDisplay() {
             const orgVal = document.getElementById('org_id').value.trim() || organizationId;

@@ -94,22 +94,44 @@ class EncounterModules extends BaseSyncModule
      * Modul 1: encounter (Tiap 4 jam)
      * - Kunjungan Sudah Bayar tanpa id_encounter -> POST /Encounter (arrived)
      * - Kunjungan Sudah Bayar yang sudah punya id_encounter & belum di-mark finished -> PUT /Encounter/{id} (finished)
+     * - Mendukung lokasi dari satu_sehat_mapping_lokasi_ralan dengan fallback ke satu_sehat_mapping_lokasi_ranap (via kamar_inap)
      */
     public function runEncounter(string $tgl1, string $tgl2): void
     {
         $sql = "SELECT reg_periksa.tgl_registrasi, reg_periksa.jam_reg, reg_periksa.no_rawat,
                        pasien.nm_pasien, pasien.no_ktp, reg_periksa.kd_poli,
-                       pegawai.nama, pegawai.no_ktp AS ktpdokter, poliklinik.nm_poli,
-                       satu_sehat_mapping_lokasi_ralan.id_lokasi_satusehat, reg_periksa.status_lanjut,
+                       pegawai.nama, pegawai.no_ktp AS ktpdokter,
+                       IFNULL(poliklinik.nm_poli, reg_periksa.kd_poli) AS nm_poli,
+                       COALESCE(
+                           NULLIF(ml.id_lokasi_satusehat, ''),
+                           (SELECT mlr.id_lokasi_satusehat
+                            FROM kamar_inap ki
+                            INNER JOIN satu_sehat_mapping_lokasi_ranap mlr ON mlr.kd_kamar = ki.kd_kamar
+                            WHERE ki.no_rawat = reg_periksa.no_rawat
+                              AND mlr.id_lokasi_satusehat <> ''
+                            ORDER BY ki.tgl_masuk DESC, ki.jam_masuk DESC
+                            LIMIT 1),
+                           ''
+                       ) AS id_lokasi_satusehat,
+                       reg_periksa.status_lanjut,
                        CONCAT(reg_periksa.tgl_registrasi, 'T', reg_periksa.jam_reg, '+07:00') AS pulang,
                        IFNULL(satu_sehat_encounter.id_encounter, '') AS id_encounter
                 FROM reg_periksa
                 INNER JOIN pasien ON reg_periksa.no_rkm_medis = pasien.no_rkm_medis
                 INNER JOIN pegawai ON pegawai.nik = reg_periksa.kd_dokter
-                INNER JOIN poliklinik ON reg_periksa.kd_poli = poliklinik.kd_poli
-                INNER JOIN satu_sehat_mapping_lokasi_ralan ON satu_sehat_mapping_lokasi_ralan.kd_poli = poliklinik.kd_poli
+                LEFT JOIN poliklinik ON reg_periksa.kd_poli = poliklinik.kd_poli
+                LEFT JOIN satu_sehat_mapping_lokasi_ralan ml ON ml.kd_poli = reg_periksa.kd_poli
                 LEFT JOIN satu_sehat_encounter ON satu_sehat_encounter.no_rawat = reg_periksa.no_rawat
                 WHERE reg_periksa.status_bayar = 'Sudah Bayar'
+                  AND (
+                      NULLIF(ml.id_lokasi_satusehat, '') IS NOT NULL
+                      OR EXISTS (
+                          SELECT 1 FROM kamar_inap ki
+                          INNER JOIN satu_sehat_mapping_lokasi_ranap mlr ON mlr.kd_kamar = ki.kd_kamar
+                          WHERE ki.no_rawat = reg_periksa.no_rawat
+                            AND mlr.id_lokasi_satusehat <> ''
+                      )
+                  )
                   AND reg_periksa.tgl_registrasi BETWEEN ? AND ?";
 
         $rows = $this->queryRegRows($sql, 'ss', [$tgl1, $tgl2]);
@@ -154,18 +176,39 @@ class EncounterModules extends BaseSyncModule
     {
         $sql = "SELECT reg_periksa.tgl_registrasi, reg_periksa.jam_reg, reg_periksa.no_rawat,
                        pasien.nm_pasien, pasien.no_ktp, reg_periksa.kd_poli,
-                       pegawai.nama, pegawai.no_ktp AS ktpdokter, poliklinik.nm_poli,
-                       satu_sehat_mapping_lokasi_ralan.id_lokasi_satusehat, reg_periksa.status_lanjut,
+                       pegawai.nama, pegawai.no_ktp AS ktpdokter,
+                       IFNULL(poliklinik.nm_poli, reg_periksa.kd_poli) AS nm_poli,
+                       COALESCE(
+                           NULLIF(ml.id_lokasi_satusehat, ''),
+                           (SELECT mlr.id_lokasi_satusehat
+                            FROM kamar_inap ki
+                            INNER JOIN satu_sehat_mapping_lokasi_ranap mlr ON mlr.kd_kamar = ki.kd_kamar
+                            WHERE ki.no_rawat = reg_periksa.no_rawat
+                              AND mlr.id_lokasi_satusehat <> ''
+                            ORDER BY ki.tgl_masuk DESC, ki.jam_masuk DESC
+                            LIMIT 1),
+                           ''
+                       ) AS id_lokasi_satusehat,
+                       reg_periksa.status_lanjut,
                        CONCAT(reg_periksa.tgl_registrasi, 'T', reg_periksa.jam_reg, '+07:00') AS pulang,
                        IFNULL(satu_sehat_encounter.id_encounter, '') AS id_encounter
                 FROM reg_periksa
                 INNER JOIN pasien ON reg_periksa.no_rkm_medis = pasien.no_rkm_medis
                 INNER JOIN pegawai ON pegawai.nik = reg_periksa.kd_dokter
-                INNER JOIN poliklinik ON reg_periksa.kd_poli = poliklinik.kd_poli
-                INNER JOIN satu_sehat_mapping_lokasi_ralan ON satu_sehat_mapping_lokasi_ralan.kd_poli = poliklinik.kd_poli
                 INNER JOIN permintaan_radiologi ON permintaan_radiologi.no_rawat = reg_periksa.no_rawat
+                LEFT JOIN poliklinik ON reg_periksa.kd_poli = poliklinik.kd_poli
+                LEFT JOIN satu_sehat_mapping_lokasi_ralan ml ON ml.kd_poli = reg_periksa.kd_poli
                 LEFT JOIN satu_sehat_encounter ON satu_sehat_encounter.no_rawat = reg_periksa.no_rawat
                 WHERE (satu_sehat_encounter.id_encounter IS NULL OR satu_sehat_encounter.id_encounter = '')
+                  AND (
+                      NULLIF(ml.id_lokasi_satusehat, '') IS NOT NULL
+                      OR EXISTS (
+                          SELECT 1 FROM kamar_inap ki
+                          INNER JOIN satu_sehat_mapping_lokasi_ranap mlr ON mlr.kd_kamar = ki.kd_kamar
+                          WHERE ki.no_rawat = reg_periksa.no_rawat
+                            AND mlr.id_lokasi_satusehat <> ''
+                      )
+                  )
                   AND reg_periksa.tgl_registrasi BETWEEN ? AND ?
                 GROUP BY reg_periksa.no_rawat";
 
