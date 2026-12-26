@@ -256,6 +256,7 @@ class PatientMonitorService
             ['group' => 'Klinis', 'name' => 'Alergi', 'sent' => $cnt1("SELECT COUNT(*) c FROM satu_sehat_allergy_intolerance WHERE no_rawat=?")],
             ['group' => 'Klinis', 'name' => 'Diet / Gizi', 'sent' => $cnt1("SELECT COUNT(*) c FROM satu_sehat_diet WHERE no_rawat=?")],
             ['group' => 'Klinis', 'name' => 'Imunisasi / Vaksin', 'sent' => $cnt1("SELECT COUNT(*) c FROM satu_sehat_immunization WHERE no_rawat=?")],
+            ['group' => 'Klinis', 'name' => 'EpisodeOfCare (ANC/TBC)', 'sent' => $cnt1("SELECT COUNT(*) c FROM satu_sehat_episodeofcare WHERE no_rawat=?")],
             ['group' => 'Farmasi', 'name' => 'MedicationRequest', 'sent' => $cnt1("SELECT COUNT(*) c FROM satu_sehat_medicationrequest mr INNER JOIN resep_obat ro ON ro.no_resep=mr.no_resep WHERE ro.no_rawat=?") + $cnt1("SELECT COUNT(*) c FROM satu_sehat_medicationrequest_racikan mr INNER JOIN resep_obat ro ON ro.no_resep=mr.no_resep WHERE ro.no_rawat=?")],
             ['group' => 'Farmasi', 'name' => 'MedicationDispense', 'sent' => $cnt1("SELECT COUNT(*) c FROM satu_sehat_medicationdispense WHERE no_rawat=?")],
             ['group' => 'Farmasi', 'name' => 'MedicationStatement', 'sent' => $cnt1("SELECT COUNT(*) c FROM satu_sehat_medicationstatement ms INNER JOIN resep_obat ro ON ro.no_resep=ms.no_resep WHERE ro.no_rawat=?") + $cnt1("SELECT COUNT(*) c FROM satu_sehat_medicationstatement_racikan ms INNER JOIN resep_obat ro ON ro.no_resep=ms.no_resep WHERE ro.no_rawat=?")],

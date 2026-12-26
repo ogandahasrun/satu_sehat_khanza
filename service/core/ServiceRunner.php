@@ -78,6 +78,11 @@ class ServiceRunner
                 'schedule' => 'full', 'class' => ClinicalModules::class, 'method' => 'runCondition', 'args' => [],
                 'desc' => 'Diagnosa penyakit pasien (Ralan & Ranap)',
             ],
+            'episodeofcare' => [
+                'name' => 'EpisodeOfCare (ANC & TBC)', 'category' => 'Klinis', 'fhir' => 'EpisodeOfCare',
+                'schedule' => 'full', 'class' => ClinicalModules::class, 'method' => 'runEpisodeOfCare', 'args' => [],
+                'desc' => 'Episode perawatan program ANC (Z34/Z35/Z36/O*) & TBC (A15-A19) per pasien unik',
+            ],
             'clinicalimpression' => [
                 'name' => 'Clinical Impression', 'category' => 'Klinis', 'fhir' => 'ClinicalImpression',
                 'schedule' => 'full', 'class' => ClinicalModules::class, 'method' => 'runClinicalImpression', 'args' => [],

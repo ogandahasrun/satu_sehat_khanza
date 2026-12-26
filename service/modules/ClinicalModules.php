@@ -1063,6 +1063,171 @@ class ClinicalModules extends BaseSyncModule
         }
     }
 
+    /**
+     * Modul 11: episodeofcare (Program ANC & TBC -> EpisodeOfCare)
+     * - ANC: ICD-10 Z34%, Z35%, Z36%, O% (type: ANC)
+     * - TBC: ICD-10 A15% - A19% (type: TB-SO)
+     * - Otomatis 1 EpisodeOfCare aktif per pasien unik (no_rkm_medis) dalam 365 hari terakhir.
+     */
+    public function runEpisodeOfCare(string $tgl1, string $tgl2): void
+    {
+        $orgId = $this->client->getOrgId();
+        $ancCond = "(dp.kd_penyakit LIKE 'Z34%' OR dp.kd_penyakit LIKE 'Z35%' OR dp.kd_penyakit LIKE 'Z36%' OR dp.kd_penyakit LIKE 'O%')";
+        $tbcCond = "(dp.kd_penyakit LIKE 'A15%' OR dp.kd_penyakit LIKE 'A16%' OR dp.kd_penyakit LIKE 'A17%' OR dp.kd_penyakit LIKE 'A18%' OR dp.kd_penyakit LIKE 'A19%')";
+
+        $sql = "SELECT reg_periksa.no_rawat, reg_periksa.no_rkm_medis,
+                       reg_periksa.tgl_registrasi, reg_periksa.jam_reg,
+                       pasien.nm_pasien, IFNULL(pasien.no_ktp, '') AS no_ktp,
+                       IFNULL(pegawai.nama, '') AS nm_dokter, IFNULL(pegawai.no_ktp, '') AS ktppraktisi,
+                       dp.kd_penyakit, IFNULL(penyakit.nm_penyakit, dp.kd_penyakit) AS nm_penyakit,
+                       CASE WHEN {$ancCond} THEN 'ANC' ELSE 'TB-SO' END AS program_code,
+                       IFNULL(sc.id_condition, '') AS id_condition,
+                       IFNULL(eoc.id_encounter, '') AS id_episodeofcare
+                FROM reg_periksa
+                INNER JOIN pasien ON reg_periksa.no_rkm_medis = pasien.no_rkm_medis
+                INNER JOIN diagnosa_pasien dp ON dp.no_rawat = reg_periksa.no_rawat
+                LEFT JOIN penyakit ON penyakit.kd_penyakit = dp.kd_penyakit
+                LEFT JOIN pegawai ON pegawai.nik = reg_periksa.kd_dokter
+                LEFT JOIN satu_sehat_condition sc ON sc.no_rawat = dp.no_rawat
+                                                 AND sc.kd_penyakit = dp.kd_penyakit
+                                                 AND sc.status = dp.status
+                LEFT JOIN satu_sehat_episodeofcare eoc ON eoc.no_rawat = reg_periksa.no_rawat
+                WHERE ({$ancCond} OR {$tbcCond})
+                  AND reg_periksa.tgl_registrasi BETWEEN ? AND ?
+                ORDER BY reg_periksa.tgl_registrasi ASC, reg_periksa.jam_reg ASC, dp.prioritas ASC";
+
+        $rawRows = $this->queryRegRows($sql, 'ss', [$tgl1, $tgl2]);
+        if (empty($rawRows)) {
+            return;
+        }
+
+        // Deduplikasi per (no_rkm_medis, program_code)
+        $grouped = [];
+        $rmSet = [];
+        foreach ($rawRows as $r) {
+            $key = $r['no_rkm_medis'] . '|' . $r['program_code'];
+            $rmSet[$r['no_rkm_medis']] = true;
+            if (!isset($grouped[$key])) {
+                $grouped[$key] = $r;
+            } else {
+                if (trim((string)$grouped[$key]['id_episodeofcare']) === '' && trim((string)$r['id_episodeofcare']) !== '') {
+                    $grouped[$key]['id_episodeofcare'] = $r['id_episodeofcare'];
+                }
+                if (trim((string)$grouped[$key]['id_condition']) === '' && trim((string)$r['id_condition']) !== '') {
+                    $grouped[$key]['id_condition'] = $r['id_condition'];
+                    $grouped[$key]['kd_penyakit'] = $r['kd_penyakit'];
+                    $grouped[$key]['nm_penyakit'] = $r['nm_penyakit'];
+                }
+            }
+        }
+
+        // Cek apakah pasien sudah punya EpisodeOfCare aktif dalam 365 hari terakhir
+        $existingRm = [];
+        $rms = array_keys($rmSet);
+        if (!empty($rms)) {
+            $ph = implode(',', array_fill(0, count($rms), '?'));
+            $checkSql = "SELECT DISTINCT rp.no_rkm_medis
+                         FROM satu_sehat_episodeofcare eoc
+                         INNER JOIN reg_periksa rp ON rp.no_rawat = eoc.no_rawat
+                         WHERE rp.no_rkm_medis IN ({$ph})
+                           AND rp.tgl_registrasi >= DATE_SUB(CURDATE(), INTERVAL 365 DAY)
+                           AND eoc.id_encounter IS NOT NULL AND eoc.id_encounter <> ''";
+            foreach ($this->queryRows($checkSql, str_repeat('s', count($rms)), $rms) as $er) {
+                $existingRm[$er['no_rkm_medis']] = true;
+            }
+        }
+
+        foreach ($grouped as $row) {
+            if ($this->limitReached()) {
+                break;
+            }
+            if (trim((string)$row['id_episodeofcare']) !== '' || isset($existingRm[$row['no_rkm_medis']])) {
+                continue;
+            }
+
+            $this->currentNoRawat = (string)$row['no_rawat'];
+            $this->stats['found']++;
+            $progCode = (string)$row['program_code'];
+            $progDisplay = ($progCode === 'ANC') ? 'Antenatal Care' : 'Tuberkulosis Sensitif Obat';
+            $ref = "{$row['no_rawat']} ({$progCode} {$row['kd_penyakit']})";
+
+            $ihs = $this->resolveIhs((string)$row['no_ktp'], null, $ref, (string)$row['nm_pasien'], '/EpisodeOfCare');
+            if ($ihs === null) {
+                continue;
+            }
+
+            $startIso = $this->isoDateTime($row['tgl_registrasi'], $row['jam_reg']);
+            $idVal = $progCode . '-' . str_replace('/', '-', (string)$row['no_rawat']);
+
+            $payload = [
+                'resourceType' => 'EpisodeOfCare',
+                'identifier'   => [[
+                    'system' => 'http://sys-ids.kemkes.go.id/episode-of-care/' . $orgId,
+                    'use'    => 'official',
+                    'value'  => $idVal,
+                ]],
+                'status'        => 'active',
+                'statusHistory' => [[
+                    'status' => 'active',
+                    'period' => ['start' => $startIso],
+                ]],
+                'type' => [[
+                    'coding' => [[
+                        'system'  => 'http://terminology.kemkes.go.id/CodeSystem/episodeofcare-type',
+                        'code'    => $progCode,
+                        'display' => $progDisplay,
+                    ]],
+                ]],
+                'patient' => [
+                    'reference' => 'Patient/' . $ihs['patient'],
+                    'display'   => (string)$row['nm_pasien'],
+                ],
+                'managingOrganization' => [
+                    'reference' => 'Organization/' . $orgId,
+                ],
+                'period' => [
+                    'start' => $startIso,
+                ],
+            ];
+
+            if (trim((string)$row['id_condition']) !== '') {
+                $payload['diagnosis'] = [[
+                    'condition' => [
+                        'reference' => 'Condition/' . trim((string)$row['id_condition']),
+                        'display'   => (string)$row['nm_penyakit'],
+                    ],
+                    'role' => [
+                        'coding' => [[
+                            'system'  => 'http://terminology.hl7.org/CodeSystem/diagnosis-role',
+                            'code'    => 'DD',
+                            'display' => 'Discharge diagnosis',
+                        ]],
+                    ],
+                    'rank' => 1,
+                ]];
+            }
+
+            // Opsional careManager jika NIK dokter 16 digit ditemukan di SATUSEHAT (non-blocking)
+            $nikDok = trim((string)$row['ktppraktisi']);
+            if (preg_match('/^\d{16}$/', $nikDok)) {
+                $pracIhs = $this->client->getPractitionerIhs($nikDok);
+                if (!empty($pracIhs)) {
+                    $payload['careManager'] = [
+                        'reference' => 'Practitioner/' . $pracIhs,
+                        'display'   => (string)$row['nm_dokter'],
+                    ];
+                }
+            }
+
+            $noRawat = (string)$row['no_rawat'];
+            $noRm = (string)$row['no_rkm_medis'];
+            $this->sendFhir('POST', '/EpisodeOfCare', $payload, $ref, (string)$row['nm_pasien'], function (string $id) use ($noRawat, $noRm, &$existingRm) {
+                $this->insertIgnore('satu_sehat_episodeofcare', ['no_rawat', 'id_encounter'], [$noRawat, $id]);
+                $existingRm[$noRm] = true;
+            });
+        }
+    }
+
     private function loadAlergiMapping(): array
     {
         foreach ($this->config['alergi_mapping_paths'] ?? [] as $path) {
