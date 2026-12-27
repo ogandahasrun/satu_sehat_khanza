@@ -227,44 +227,81 @@ input:checked + .slider:before { transform: translateX(16px); }
 .guide-box code {
     background: #e2e8f0; padding: 2px 6px; border-radius: 4px; font-size: 12px;
 }
+.active-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    align-items: center;
+    justify-content: space-between;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    color: #166534;
+    padding: 10px 16px;
+    border-radius: var(--radius);
+    margin-top: -10px;
+    margin-bottom: 18px;
+    font-size: 13px;
+}
+.active-filter-bar.dirty {
+    background: #fffbeb;
+    border-color: #fde68a;
+    color: #92400e;
+}
+.active-filter-items {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    align-items: center;
+}
 </style>
 
 <!-- Toolbar Kontrol -->
 <div class="mon-toolbar">
     <div class="mon-toolbar-group">
         <label style="font-size:13px;font-weight:600;">Tanggal:</label>
-        <input type="date" id="tgl1" class="mon-input" value="<?php echo $today; ?>">
+        <input type="date" id="tgl1" class="mon-input" value="<?php echo $today; ?>" onchange="onFilterInputChange()">
         <span style="font-size:12px;color:var(--text-muted);">s.d.</span>
-        <input type="date" id="tgl2" class="mon-input" value="<?php echo $today; ?>">
-        <select id="selKdPj" class="mon-select" title="Filter Jenis Bayar (Penjab)">
+        <input type="date" id="tgl2" class="mon-input" value="<?php echo $today; ?>" onchange="onFilterInputChange()">
+        <select id="selKdPj" class="mon-select" title="Filter Jenis Bayar (Penjab)" onchange="onFilterInputChange()">
             <option value="">Semua Penjab</option>
         </select>
-        <select id="selStatusLanjut" class="mon-select" title="Filter Status Pasien">
+        <select id="selStatusLanjut" class="mon-select" title="Filter Status Pasien" onchange="onFilterInputChange()">
             <option value="">Ralan &amp; Ranap</option>
             <option value="Ralan">Ralan Saja</option>
             <option value="Ranap">Ranap Saja</option>
         </select>
+        <button class="mon-btn mon-btn-primary" id="btnTampilkan" onclick="applyFilters()" title="Tampilkan data &amp; terapkan filter tanggal, penjab, dan status pasien">
+            <i class="fas fa-filter"></i> Tampilkan
+        </button>
         <button class="mon-btn mon-btn-outline mon-btn-sm" onclick="saveDefaultFilters()" title="Simpan pilihan Penjab &amp; Ralan/Ranap ini sebagai filter default jadwal otomatis (Task Scheduler)">
             <i class="fas fa-save"></i> Set Default Jadwal
         </button>
-        <label class="mon-check" title="Jika dicentang, hanya cek query & susun payload tanpa kirim ke API SatuSehat dan tanpa menulis ke DB produksi">
-            <input type="checkbox" id="chkDryRun" checked>
-            <span><i class="fas fa-flask"></i> Mode Simulasi (Dry-Run)</span>
-        </label>
     </div>
     <div class="mon-toolbar-group">
         <button class="mon-btn mon-btn-blue" id="btnRunFast" onclick="runSync('fast')">
             <i class="fas fa-bolt"></i> Jalankan Cepat (2 Modul)
         </button>
         <button class="mon-btn mon-btn-primary" id="btnRunAll" onclick="runSync('all')">
-            <i class="fas fa-play"></i> Jalankan Semua (28 Modul)
+            <i class="fas fa-play"></i> <span id="lblRunAll">Jalankan Semua (30 Modul)</span>
         </button>
         <button class="mon-btn mon-btn-outline" id="btnTestConn" onclick="testConnection()">
-            <i class="fas fa-plug"></i> Tes Koneksi & Token
+            <i class="fas fa-plug"></i> Tes Koneksi &amp; Token
         </button>
         <button class="mon-btn mon-btn-outline" onclick="refreshAll()" title="Muat ulang data">
             <i class="fas fa-sync-alt"></i>
         </button>
+    </div>
+</div>
+
+<!-- Info Periode & Filter Aktif -->
+<div class="active-filter-bar" id="activeFilterBar">
+    <div class="active-filter-items">
+        <span><i class="fas fa-calendar-check"></i> <b>Periode Aktif:</b> <span id="lblActivePeriod"><?php echo $today; ?> s.d. <?php echo $today; ?></span></span>
+        <span id="lblActiveFilters" style="opacity:0.9;">Penjab: Semua &bull; Status: Ralan &amp; Ranap</span>
+        <span id="lblVisitStats" style="font-weight:600;"></span>
+    </div>
+    <div id="lblFilterDirty" style="display:none;font-weight:600;">
+        <i class="fas fa-exclamation-circle"></i> Filter diubah — klik <b>Tampilkan</b> untuk memperbarui tampilan
     </div>
 </div>
 
@@ -274,15 +311,15 @@ input:checked + .slider:before { transform: translateX(16px); }
         <div class="kpi-icon" style="background:#dcfce7;color:#16a34a;"><i class="fas fa-check-circle"></i></div>
         <div>
             <div class="kpi-val" id="kpiSent">0</div>
-            <div class="kpi-lbl">Terkirim Hari Ini</div>
-            <div class="kpi-sub" id="kpiDryRun">Dry-run: 0</div>
+            <div class="kpi-lbl" id="kpiSentLbl">Terkirim (Hari Ini)</div>
+            <div class="kpi-sub" id="kpiTotalItems">Total diproses: 0</div>
         </div>
     </div>
     <div class="kpi-card">
         <div class="kpi-icon" style="background:#fee2e2;color:#dc2626;"><i class="fas fa-exclamation-triangle"></i></div>
         <div>
             <div class="kpi-val" id="kpiFailed" style="color:#dc2626;">0</div>
-            <div class="kpi-lbl">Gagal Hari Ini</div>
+            <div class="kpi-lbl" id="kpiFailedLbl">Gagal (Hari Ini)</div>
             <div class="kpi-sub" id="kpiSkipped">Dilewati: 0</div>
         </div>
     </div>
@@ -290,7 +327,7 @@ input:checked + .slider:before { transform: translateX(16px); }
         <div class="kpi-icon" style="background:#dbeafe;color:#2563eb;"><i class="fas fa-key"></i></div>
         <div>
             <div class="kpi-val" id="kpiToken" style="font-size:16px;">Memeriksa...</div>
-            <div class="kpi-lbl">OAuth2 Token & Cache IHS</div>
+            <div class="kpi-lbl">OAuth2 Token &amp; Cache IHS</div>
             <div class="kpi-sub" id="kpiIhs">IHS Cache: 0</div>
         </div>
     </div>
@@ -306,16 +343,16 @@ input:checked + .slider:before { transform: translateX(16px); }
 
 <!-- Tabs -->
 <div class="mon-tabs">
-    <button class="mon-tab active" onclick="switchTab('modules', this)"><i class="fas fa-cubes"></i> Status 28 Modul</button>
+    <button class="mon-tab active" onclick="switchTab('modules', this)"><i class="fas fa-cubes"></i> <span id="lblTabModules">Status 30 Modul</span></button>
     <button class="mon-tab" onclick="switchTab('logs', this)"><i class="fas fa-list-alt"></i> Log Pengiriman</button>
-    <button class="mon-tab" onclick="switchTab('runs', this)"><i class="fas fa-history"></i> Riwayat Eksekusi & Jadwal</button>
+    <button class="mon-tab" onclick="switchTab('runs', this)"><i class="fas fa-history"></i> Riwayat Eksekusi &amp; Jadwal</button>
 </div>
 
-<!-- Tab 1: Status 28 Modul -->
+<!-- Tab 1: Status Modul -->
 <div id="tab-modules" class="tab-pane active">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
         <div class="cat-pills" id="catPills">
-            <button class="cat-pill active" onclick="filterCategory('ALL', this)">Semua (28)</button>
+            <button class="cat-pill active" id="pillAll" onclick="filterCategory('ALL', this)">Semua (30)</button>
             <button class="cat-pill" onclick="filterCategory('Encounter', this)">Encounter</button>
             <button class="cat-pill" onclick="filterCategory('Klinis', this)">Klinis</button>
             <button class="cat-pill" onclick="filterCategory('Farmasi', this)">Farmasi</button>
@@ -332,9 +369,9 @@ input:checked + .slider:before { transform: translateX(16px); }
             <thead>
                 <tr>
                     <th style="width:55px;">Aktif</th>
-                    <th>Modul & Resource FHIR</th>
+                    <th>Modul &amp; Resource FHIR</th>
                     <th>Jadwal</th>
-                    <th>Hari Ini (Sukses / Gagal / Skip)</th>
+                    <th id="thPeriodCounts">Periode Terpilih (Sukses / Gagal / Skip)</th>
                     <th>Status Terakhir</th>
                     <th>Terakhir Jalan</th>
                     <th>Keterangan / Error Terakhir</th>
@@ -360,11 +397,12 @@ input:checked + .slider:before { transform: translateX(16px); }
                 <option value="sent">Terkirim (sent)</option>
                 <option value="failed">Gagal (failed)</option>
                 <option value="skipped">Dilewati (skipped)</option>
-                <option value="dry_run">Simulasi (dry_run)</option>
             </select>
-            <input type="date" id="logFilterDate" class="mon-input" value="<?php echo $today; ?>" onchange="loadLogs()">
+            <input type="date" id="logFilterTgl1" class="mon-input" value="<?php echo $today; ?>" onchange="loadLogs()">
+            <span style="font-size:12px;color:var(--text-muted);">s.d.</span>
+            <input type="date" id="logFilterTgl2" class="mon-input" value="<?php echo $today; ?>" onchange="loadLogs()">
             <input type="text" id="logFilterSearch" class="mon-input" placeholder="Cari No.Rawat / Pasien / Error..." onkeyup="if(event.key==='Enter') loadLogs()">
-            <button class="mon-btn mon-btn-outline mon-btn-sm" onclick="loadLogs()"><i class="fas fa-search"></i> Filter</button>
+            <button class="mon-btn mon-btn-primary mon-btn-sm" onclick="loadLogs()"><i class="fas fa-search"></i> Tampilkan Log</button>
         </div>
     </div>
     <div class="mon-table-wrap">
@@ -442,6 +480,62 @@ let allModules = [];
 let activeCategory = 'ALL';
 let isRunning = false;
 let defaultFiltersLoaded = false;
+const SERVER_TODAY = '<?php echo $today; ?>';
+let activeFilters = {
+    tgl1: SERVER_TODAY,
+    tgl2: SERVER_TODAY,
+    kd_pj: '',
+    status_lanjut: ''
+};
+
+function getFormFilters() {
+    let tgl1 = document.getElementById('tgl1').value || SERVER_TODAY;
+    let tgl2 = document.getElementById('tgl2').value || SERVER_TODAY;
+    if (tgl1 > tgl2) {
+        [tgl1, tgl2] = [tgl2, tgl1];
+        document.getElementById('tgl1').value = tgl1;
+        document.getElementById('tgl2').value = tgl2;
+    }
+    return {
+        tgl1,
+        tgl2,
+        kd_pj: document.getElementById('selKdPj').value || '',
+        status_lanjut: document.getElementById('selStatusLanjut').value || ''
+    };
+}
+
+function onFilterInputChange() {
+    const cur = getFormFilters();
+    const dirty = (
+        cur.tgl1 !== activeFilters.tgl1 ||
+        cur.tgl2 !== activeFilters.tgl2 ||
+        cur.kd_pj !== activeFilters.kd_pj ||
+        cur.status_lanjut !== activeFilters.status_lanjut
+    );
+    document.getElementById('activeFilterBar').classList.toggle('dirty', dirty);
+    document.getElementById('lblFilterDirty').style.display = dirty ? 'block' : 'none';
+}
+
+async function applyFilters() {
+    const cur = getFormFilters();
+    activeFilters = { ...cur };
+    document.getElementById('logFilterTgl1').value = activeFilters.tgl1;
+    document.getElementById('logFilterTgl2').value = activeFilters.tgl2;
+    document.getElementById('activeFilterBar').classList.remove('dirty');
+    document.getElementById('lblFilterDirty').style.display = 'none';
+
+    const btn = document.getElementById('btnTampilkan');
+    btn.disabled = true;
+    try {
+        await loadOverview();
+        if (document.getElementById('tab-logs').classList.contains('active')) {
+            await loadLogs();
+        }
+        showToast(`Filter diterapkan: ${activeFilters.tgl1} s.d. ${activeFilters.tgl2}`, 'info');
+    } finally {
+        btn.disabled = false;
+    }
+}
 
 async function loadPenjabOptions(selectedVal = '') {
     try {
@@ -522,15 +616,45 @@ function filterCategory(cat, btn) {
 
 async function loadOverview() {
     try {
-        const res = await fetch('service_api.php?action=overview');
+        const qs = new URLSearchParams({
+            action: 'overview',
+            tgl1: activeFilters.tgl1,
+            tgl2: activeFilters.tgl2,
+            kd_pj: activeFilters.kd_pj,
+            status_lanjut: activeFilters.status_lanjut
+        });
+        const res = await fetch('service_api.php?' + qs.toString());
         const data = await res.json();
         if (!data.success) throw new Error(data.message || 'Gagal memuat overview');
 
-        const t = data.summary.today;
+        const f = data.filters || activeFilters;
+        const isToday = (f.tgl1 === SERVER_TODAY && f.tgl2 === SERVER_TODAY);
+        const periodLabel = isToday ? 'Hari Ini' : (f.tgl1 === f.tgl2 ? f.tgl1 : `${f.tgl1} s.d. ${f.tgl2}`);
+
+        const t = data.summary.period || data.summary.today;
         document.getElementById('kpiSent').textContent = t.sent;
-        document.getElementById('kpiDryRun').textContent = 'Simulasi (Dry-Run): ' + t.dry_run;
+        document.getElementById('kpiSentLbl').textContent = `Terkirim (${periodLabel})`;
+        document.getElementById('kpiTotalItems').textContent = 'Total diproses: ' + (t.total_items || 0);
         document.getElementById('kpiFailed').textContent = t.failed;
+        document.getElementById('kpiFailedLbl').textContent = `Gagal (${periodLabel})`;
         document.getElementById('kpiSkipped').textContent = 'Dilewati (NIK/Validasi): ' + t.skipped;
+        document.getElementById('thPeriodCounts').textContent = `${isToday ? 'Hari Ini' : 'Periode Terpilih'} (Sukses / Gagal / Skip)`;
+
+        // Update bar periode aktif & statistik kunjungan SIMRS
+        document.getElementById('lblActivePeriod').textContent = `${f.tgl1} s.d. ${f.tgl2}`;
+        const selPj = document.getElementById('selKdPj');
+        const pjText = f.kd_pj
+            ? (selPj.options[selPj.selectedIndex]?.textContent || f.kd_pj)
+            : 'Semua';
+        const stText = f.status_lanjut || 'Ralan & Ranap';
+        document.getElementById('lblActiveFilters').innerHTML = `Penjab: <b>${esc(pjText)}</b> &bull; Status: <b>${esc(stText)}</b>`;
+        const vsEl = document.getElementById('lblVisitStats');
+        if (data.visit_stats) {
+            const v = data.visit_stats;
+            vsEl.innerHTML = `&bull; Kunjungan SIMRS: ${v.total_kunjungan.toLocaleString('id-ID')} (Sudah Bayar: ${v.sudah_bayar.toLocaleString('id-ID')} | Encounter Terkirim: ${v.encounter_sent.toLocaleString('id-ID')})`;
+        } else {
+            vsEl.textContent = '';
+        }
 
         document.getElementById('kpiToken').innerHTML = data.summary.token_active
             ? '<span style="color:#16a34a;">Aktif (Tercache)</span>'
@@ -539,18 +663,28 @@ async function loadOverview() {
         document.getElementById('kpiIhs').textContent = `IHS Cache: ${ihs.patients_found || 0} Pasien, ${ihs.practitioners_found || 0} Praktisi`;
 
         const lr = data.summary.last_run;
-        document.getElementById('kpiLastRun').textContent = lr ? `${lr.mode} (${lr.finished_at || lr.started_at})` : 'Belum Pernah';
+        document.getElementById('kpiLastRun').textContent = lr ? `${lr.mode} (${lr.tgl1}..${lr.tgl2})` : 'Belum Pernah';
         const df = data.default_filters || {};
         const dfLbl = (df.kd_pj || df.status_lanjut) ? ` | Default: ${df.kd_pj || 'Semua PJ'}/${df.status_lanjut || 'All'}` : '';
         document.getElementById('kpiOrg').textContent = 'Org ID: ' + (data.org_id || '-') + dfLbl;
 
         if (!defaultFiltersLoaded) {
             defaultFiltersLoaded = true;
-            if (df.status_lanjut) document.getElementById('selStatusLanjut').value = df.status_lanjut;
+            if (df.status_lanjut) {
+                document.getElementById('selStatusLanjut').value = df.status_lanjut;
+                activeFilters.status_lanjut = df.status_lanjut;
+            }
+            if (df.kd_pj) {
+                activeFilters.kd_pj = df.kd_pj;
+            }
             loadPenjabOptions(df.kd_pj || '');
         }
 
         allModules = data.modules;
+        const modCount = allModules.length;
+        document.getElementById('lblRunAll').textContent = `Jalankan Semua (${modCount} Modul)`;
+        document.getElementById('lblTabModules').textContent = `Status ${modCount} Modul`;
+        document.getElementById('pillAll').textContent = `Semua (${modCount})`;
         populateModuleDropdown();
         renderModules();
     } catch (e) {
@@ -582,7 +716,10 @@ function renderModules() {
             ? '<span class="badge badge-blue"><i class="fas fa-bolt"></i> 4 Menit</span>'
             : '<span class="badge badge-gray"><i class="fas fa-clock"></i> 4 Jam</span>';
         const lastStatus = lr ? statusBadge(lr.status) : '<span class="badge badge-gray">Belum Pernah</span>';
-        const lastTime = lr ? `${esc(lr.finished_at)}<br><small style="color:var(--text-muted);">${lr.duration_ms} ms | found: ${lr.found}</small>` : '-';
+        const lrRange = (lr && lr.tgl1)
+            ? `<br><small style="color:#2563eb;font-weight:500;">Periode: ${esc(lr.tgl1)}${lr.tgl2 && lr.tgl2 !== lr.tgl1 ? ' s.d. ' + esc(lr.tgl2) : ''}${lr.dry_run ? ' [DRY]' : ''}</small>`
+            : '';
+        const lastTime = lr ? `${esc(lr.finished_at)}${lrRange}<br><small style="color:var(--text-muted);">${lr.duration_ms} ms | found: ${lr.found}</small>` : '-';
         const errHtml = (lr && lr.last_error)
             ? `<span class="err-trunc" title="${esc(lr.last_error)}">${esc(lr.last_error)}</span>`
             : `<span style="color:var(--text-muted);font-size:12px;">${esc(m.desc)}</span>`;
@@ -608,7 +745,7 @@ function renderModules() {
             <td style="font-size:12px;">${lastTime}</td>
             <td>${errHtml}</td>
             <td style="text-align:right;white-space:nowrap;">
-                <button class="mon-btn mon-btn-outline mon-btn-sm" onclick="runSync('module','${esc(m.key)}')" title="Jalankan modul ini sesuai tanggal & mode Dry-Run di atas">
+                <button class="mon-btn mon-btn-outline mon-btn-sm" onclick="runSync('module','${esc(m.key)}')" title="Jalankan &amp; kirim modul ini sesuai filter tanggal di atas">
                     <i class="fas fa-play"></i> Jalankan
                 </button>
             </td>
@@ -637,24 +774,29 @@ async function runSync(mode, moduleKey = '') {
         showToast('Masih ada proses pengiriman yang berjalan di browser ini.', 'info');
         return;
     }
-    const tgl1 = document.getElementById('tgl1').value;
-    const tgl2 = document.getElementById('tgl2').value;
-    const kdPj = document.getElementById('selKdPj').value;
-    const stLanjut = document.getElementById('selStatusLanjut').value;
-    const dryRun = document.getElementById('chkDryRun').checked;
+    const cur = getFormFilters();
+    activeFilters = { ...cur };
+    document.getElementById('logFilterTgl1').value = activeFilters.tgl1;
+    document.getElementById('logFilterTgl2').value = activeFilters.tgl2;
+    document.getElementById('activeFilterBar').classList.remove('dirty');
+    document.getElementById('lblFilterDirty').style.display = 'none';
 
-    if (!dryRun) {
-        const label = mode === 'module' ? `modul "${moduleKey}"` : `mode "${mode}"`;
-        const flt = `Penjab=${kdPj || 'Semua'}, Status=${stLanjut || 'Semua'}`;
-        if (!confirm(`Anda akan mengirim data PRODUKSI ke SatuSehat untuk ${label} tanggal ${tgl1} s.d. ${tgl2} (${flt}). Lanjutkan?`)) {
-            return;
-        }
+    const tgl1 = cur.tgl1;
+    const tgl2 = cur.tgl2;
+    const kdPj = cur.kd_pj;
+    const stLanjut = cur.status_lanjut;
+
+    const label = mode === 'module' ? `modul "${moduleKey}"` : `mode "${mode}"`;
+    const flt = `Penjab=${kdPj || 'Semua'}, Status=${stLanjut || 'Semua'}`;
+    if (!confirm(`Kirim data ke SatuSehat untuk ${label} tanggal ${tgl1} s.d. ${tgl2} (${flt})?`)) {
+        return;
     }
 
     isRunning = true;
     document.getElementById('btnRunFast').disabled = true;
     document.getElementById('btnRunAll').disabled = true;
-    showToast(`Menjalankan ${moduleKey || mode}${dryRun ? ' (Simulasi Dry-Run)' : ''}...`, 'info');
+    document.getElementById('btnTampilkan').disabled = true;
+    showToast(`Menjalankan ${moduleKey || mode} untuk ${tgl1} s.d. ${tgl2}...`, 'info');
 
     const fd = new FormData();
     fd.append('action', 'run_sync');
@@ -664,7 +806,6 @@ async function runSync(mode, moduleKey = '') {
     fd.append('tgl2', tgl2);
     fd.append('kd_pj', kdPj);
     fd.append('status_lanjut', stLanjut);
-    fd.append('dry_run', dryRun ? '1' : '0');
 
     try {
         const res = await fetch('service_api.php', { method: 'POST', body: fd });
@@ -673,7 +814,7 @@ async function runSync(mode, moduleKey = '') {
             showToast(data.message || 'Gagal menjalankan sinkronisasi', 'err');
         } else {
             const t = data.totals;
-            showToast(`Selesai Run #${data.run_id}: Ditemukan=${t.found}, ${dryRun ? 'Siap Kirim' : 'Terkirim'}=${t.sent}, Gagal=${t.failed}, Dilewati=${t.skipped}`, t.failed > 0 ? 'err' : 'ok');
+            showToast(`Selesai Run #${data.run_id} (${tgl1} s.d. ${tgl2}): Ditemukan=${t.found}, Terkirim=${t.sent}, Gagal=${t.failed}, Dilewati=${t.skipped}`, t.failed > 0 ? 'err' : 'ok');
         }
     } catch (e) {
         showToast('Error: ' + e.message, 'err');
@@ -681,6 +822,7 @@ async function runSync(mode, moduleKey = '') {
         isRunning = false;
         document.getElementById('btnRunFast').disabled = false;
         document.getElementById('btnRunAll').disabled = false;
+        document.getElementById('btnTampilkan').disabled = false;
         refreshAll();
     }
 }
@@ -715,11 +857,19 @@ async function clearCache(type) {
 }
 
 async function loadLogs() {
+    let t1 = document.getElementById('logFilterTgl1').value;
+    let t2 = document.getElementById('logFilterTgl2').value;
+    if (t1 && t2 && t1 > t2) {
+        [t1, t2] = [t2, t1];
+        document.getElementById('logFilterTgl1').value = t1;
+        document.getElementById('logFilterTgl2').value = t2;
+    }
     const params = new URLSearchParams({
         action: 'logs',
         module_key: document.getElementById('logFilterModule').value,
         status: document.getElementById('logFilterStatus').value,
-        date: document.getElementById('logFilterDate').value,
+        tgl1: t1,
+        tgl2: t2,
         search: document.getElementById('logFilterSearch').value,
         limit: 120
     });

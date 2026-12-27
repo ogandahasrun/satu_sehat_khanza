@@ -19,7 +19,7 @@ include 'layout/header.php';
             <div class="card-icon"><i class="fas fa-satellite-dish"></i></div>
             <div class="card-info">
                 <h3>Monitoring Service</h3>
-                <p>Pantau &amp; Jalankan 28 Modul Otomatis</p>
+                <p>Pantau &amp; Jalankan 30 Modul Otomatis</p>
             </div>
         </div>
     </a>

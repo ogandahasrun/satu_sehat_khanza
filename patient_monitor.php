@@ -170,10 +170,6 @@ $today = date('Y-m-d');
         <label>Cari Pasien</label>
         <input type="text" id="fSearch" class="pm-input" placeholder="No.Rawat / No.RM / Nama / NIK..." onkeyup="if(event.key==='Enter') loadPatients(1)">
     </div>
-    <label class="pm-check" title="Jika dicentang, tombol Kirim hanya simulasi tanpa mengirim ke SatuSehat">
-        <input type="checkbox" id="chkDryRun" checked>
-        <span><i class="fas fa-flask"></i> Dry-Run</span>
-    </label>
     <div style="display:flex;gap:8px;align-self:flex-end;">
         <button class="pm-btn pm-btn-outline" onclick="loadPatients(1)"><i class="fas fa-search"></i> Tampilkan</button>
         <button class="pm-btn pm-btn-primary" id="btnSendFiltered" onclick="syncFiltered()"><i class="fas fa-paper-plane"></i> Kirim Sesuai Filter</button>
@@ -532,18 +528,16 @@ async function openJsonLog(id) {
 
 async function syncSinglePatient(noRawat, tglReg) {
     if (busy) { showToast('Proses kirim lain sedang berjalan.', 'info'); return; }
-    const dryRun = document.getElementById('chkDryRun').checked;
-    if (!dryRun && !confirm(`Kirim ulang semua modul SatuSehat untuk No. Rawat ${noRawat}?`)) return;
+    if (!confirm(`Kirim ulang semua modul SatuSehat untuk No. Rawat ${noRawat}?`)) return;
 
     busy = true;
-    showToast(`Memproses ${noRawat}${dryRun ? ' (Dry-Run)' : ''}...`, 'info');
+    showToast(`Mengirim data ${noRawat} ke SatuSehat...`, 'info');
     const fd = new FormData();
     fd.append('action', 'run_sync');
     fd.append('mode', 'all');
     fd.append('tgl1', tglReg);
     fd.append('tgl2', tglReg);
     fd.append('no_rawat', noRawat);
-    fd.append('dry_run', dryRun ? '1' : '0');
 
     try {
         const res = await fetch('service_api.php', { method: 'POST', body: fd });
@@ -552,7 +546,7 @@ async function syncSinglePatient(noRawat, tglReg) {
             showToast(data.message || 'Gagal memproses pasien', 'err');
         } else {
             const t = data.totals;
-            showToast(`Selesai ${noRawat}: Ditemukan=${t.found}, ${dryRun ? 'Siap Kirim' : 'Terkirim'}=${t.sent}, Gagal=${t.failed}, Skip=${t.skipped}`, t.failed > 0 ? 'err' : 'ok');
+            showToast(`Selesai ${noRawat}: Ditemukan=${t.found}, Terkirim=${t.sent}, Gagal=${t.failed}, Skip=${t.skipped}`, t.failed > 0 ? 'err' : 'ok');
             loadPatients(curPage);
             if (document.getElementById('detailModal').classList.contains('open') && activeNoRawat === noRawat) {
                 openDetail(noRawat);
@@ -577,14 +571,13 @@ async function syncFiltered() {
     const tgl2 = document.getElementById('fTgl2').value;
     const kdPj = document.getElementById('fKdPj').value;
     const stLanjut = document.getElementById('fStatusLanjut').value;
-    const dryRun = document.getElementById('chkDryRun').checked;
 
     const filterLabel = `Tgl ${tgl1} s.d. ${tgl2}, Penjab=${kdPj || 'Semua'}, Status=${stLanjut || 'Semua'}`;
-    if (!dryRun && !confirm(`Kirim data PRODUKSI ke SatuSehat untuk filter:\n${filterLabel}\nLanjutkan?`)) return;
+    if (!confirm(`Kirim data ke SatuSehat untuk filter:\n${filterLabel}\nLanjutkan?`)) return;
 
     busy = true;
     document.getElementById('btnSendFiltered').disabled = true;
-    showToast(`Menjalankan pengiriman (${filterLabel})${dryRun ? ' [Dry-Run]' : ''}...`, 'info');
+    showToast(`Menjalankan pengiriman (${filterLabel})...`, 'info');
 
     const fd = new FormData();
     fd.append('action', 'run_sync');
@@ -593,7 +586,6 @@ async function syncFiltered() {
     fd.append('tgl2', tgl2);
     fd.append('kd_pj', kdPj);
     fd.append('status_lanjut', stLanjut);
-    fd.append('dry_run', dryRun ? '1' : '0');
 
     try {
         const res = await fetch('service_api.php', { method: 'POST', body: fd });
@@ -602,7 +594,7 @@ async function syncFiltered() {
             showToast(data.message || 'Gagal mengirim', 'err');
         } else {
             const t = data.totals;
-            showToast(`Selesai Run #${data.run_id}: Ditemukan=${t.found}, ${dryRun ? 'Siap Kirim' : 'Terkirim'}=${t.sent}, Gagal=${t.failed}, Skip=${t.skipped}`, t.failed > 0 ? 'err' : 'ok');
+            showToast(`Selesai Run #${data.run_id}: Ditemukan=${t.found}, Terkirim=${t.sent}, Gagal=${t.failed}, Skip=${t.skipped}`, t.failed > 0 ? 'err' : 'ok');
             loadPatients(curPage);
         }
     } catch (e) {

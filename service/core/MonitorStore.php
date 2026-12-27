@@ -492,7 +492,17 @@ class MonitorStore
     // --- Dashboard Query Helpers ---
     public function getTodaySummary(): array
     {
-        $today = date('Y-m-d') . ' 00:00:00';
+        $today = date('Y-m-d');
+        return $this->getPeriodSummary($today, $today);
+    }
+
+    public function getPeriodSummary(string $tgl1, string $tgl2): array
+    {
+        $d1Nr = str_replace('-', '/', $tgl1) . '/000000';
+        $d2Nr = str_replace('-', '/', $tgl2) . '/999999';
+        $c1 = $tgl1 . ' 00:00:00';
+        $c2 = $tgl2 . ' 23:59:59';
+
         $stmt = $this->pdo->prepare("
             SELECT
                 COUNT(*) AS total_items,
@@ -501,22 +511,28 @@ class MonitorStore
                 SUM(CASE WHEN status = 'skipped' THEN 1 ELSE 0 END) AS skipped,
                 SUM(CASE WHEN status = 'dry_run' THEN 1 ELSE 0 END) AS dry_run
             FROM item_logs
-            WHERE created_at >= ?
+            WHERE (no_rawat <> '' AND no_rawat BETWEEN ? AND ?)
+               OR (no_rawat = '' AND created_at BETWEEN ? AND ?)
         ");
-        $stmt->execute([$today]);
+        $stmt->execute([$d1Nr, $d2Nr, $c1, $c2]);
         $items = $stmt->fetch() ?: [];
 
         $lastRun = $this->pdo->query("SELECT * FROM runs ORDER BY id DESC LIMIT 1")->fetch() ?: null;
         $runningRuns = (int)$this->pdo->query("SELECT COUNT(*) FROM runs WHERE status = 'running'")->fetchColumn();
 
+        $counts = [
+            'total_items' => (int)($items['total_items'] ?? 0),
+            'sent'        => (int)($items['sent'] ?? 0),
+            'failed'      => (int)($items['failed'] ?? 0),
+            'skipped'     => (int)($items['skipped'] ?? 0),
+            'dry_run'     => (int)($items['dry_run'] ?? 0),
+        ];
+
         return [
-            'today'        => [
-                'total_items' => (int)($items['total_items'] ?? 0),
-                'sent'        => (int)($items['sent'] ?? 0),
-                'failed'      => (int)($items['failed'] ?? 0),
-                'skipped'     => (int)($items['skipped'] ?? 0),
-                'dry_run'     => (int)($items['dry_run'] ?? 0),
-            ],
+            'tgl1'         => $tgl1,
+            'tgl2'         => $tgl2,
+            'period'       => $counts,
+            'today'        => $counts,
             'last_run'     => $lastRun,
             'running_runs' => $runningRuns,
             'ihs_cache'    => $this->getIhsCacheStats(),
@@ -527,13 +543,14 @@ class MonitorStore
     public function getLatestModuleRuns(): array
     {
         $rows = $this->pdo->query("
-            SELECT mr.*
+            SELECT mr.*, r.tgl1 AS run_tgl1, r.tgl2 AS run_tgl2, r.dry_run AS run_dry_run
             FROM module_runs mr
             INNER JOIN (
                 SELECT module_key, MAX(id) AS max_id
                 FROM module_runs
                 GROUP BY module_key
             ) latest ON latest.max_id = mr.id
+            LEFT JOIN runs r ON r.id = mr.run_id
         ")->fetchAll();
         $map = [];
         foreach ($rows as $r) {
@@ -544,23 +561,36 @@ class MonitorStore
 
     public function getTodayCountsByModule(): array
     {
-        $today = date('Y-m-d') . ' 00:00:00';
+        $today = date('Y-m-d');
+        return $this->getPeriodCountsByModule($today, $today);
+    }
+
+    public function getPeriodCountsByModule(string $tgl1, string $tgl2): array
+    {
+        $d1Nr = str_replace('-', '/', $tgl1) . '/000000';
+        $d2Nr = str_replace('-', '/', $tgl2) . '/999999';
+        $c1 = $tgl1 . ' 00:00:00';
+        $c2 = $tgl2 . ' 23:59:59';
+
         $stmt = $this->pdo->prepare("
             SELECT module_key,
                 SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS sent,
                 SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed,
-                SUM(CASE WHEN status = 'skipped' THEN 1 ELSE 0 END) AS skipped
+                SUM(CASE WHEN status = 'skipped' THEN 1 ELSE 0 END) AS skipped,
+                SUM(CASE WHEN status = 'dry_run' THEN 1 ELSE 0 END) AS dry_run
             FROM item_logs
-            WHERE created_at >= ?
+            WHERE (no_rawat <> '' AND no_rawat BETWEEN ? AND ?)
+               OR (no_rawat = '' AND created_at BETWEEN ? AND ?)
             GROUP BY module_key
         ");
-        $stmt->execute([$today]);
+        $stmt->execute([$d1Nr, $d2Nr, $c1, $c2]);
         $map = [];
         foreach ($stmt->fetchAll() as $r) {
             $map[$r['module_key']] = [
                 'sent'    => (int)$r['sent'],
                 'failed'  => (int)$r['failed'],
                 'skipped' => (int)$r['skipped'],
+                'dry_run' => (int)$r['dry_run'],
             ];
         }
         return $map;
@@ -586,7 +616,15 @@ class MonitorStore
             $where[] = 'status = ?';
             $params[] = $filters['status'];
         }
-        if (!empty($filters['date'])) {
+        if (!empty($filters['tgl1']) && !empty($filters['tgl2'])) {
+            $d1Nr = str_replace('-', '/', $filters['tgl1']) . '/000000';
+            $d2Nr = str_replace('-', '/', $filters['tgl2']) . '/999999';
+            $where[] = '((no_rawat <> \'\' AND no_rawat BETWEEN ? AND ?) OR (created_at >= ? AND created_at <= ?))';
+            $params[] = $d1Nr;
+            $params[] = $d2Nr;
+            $params[] = $filters['tgl1'] . ' 00:00:00';
+            $params[] = $filters['tgl2'] . ' 23:59:59';
+        } elseif (!empty($filters['date'])) {
             $where[] = 'created_at >= ? AND created_at <= ?';
             $params[] = $filters['date'] . ' 00:00:00';
             $params[] = $filters['date'] . ' 23:59:59';

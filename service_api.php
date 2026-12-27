@@ -44,16 +44,73 @@ try {
 
     switch ($action) {
         case 'overview':
-            $summary = $store->getTodaySummary();
+            $tgl1 = trim((string)($_GET['tgl1'] ?? date('Y-m-d')));
+            $tgl2 = trim((string)($_GET['tgl2'] ?? date('Y-m-d')));
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl1)) $tgl1 = date('Y-m-d');
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl2)) $tgl2 = date('Y-m-d');
+            if ($tgl1 > $tgl2) {
+                [$tgl1, $tgl2] = [$tgl2, $tgl1];
+            }
+            $kdPj = trim((string)($_GET['kd_pj'] ?? ''));
+            $stLanjut = trim((string)($_GET['status_lanjut'] ?? ''));
+            if (!in_array($stLanjut, ['', 'Ralan', 'Ranap'], true)) {
+                $stLanjut = '';
+            }
+
+            $summary = $store->getPeriodSummary($tgl1, $tgl2);
             $latestRuns = $store->getLatestModuleRuns();
-            $todayByMod = $store->getTodayCountsByModule();
+            $periodByMod = $store->getPeriodCountsByModule($tgl1, $tgl2);
             $settings = $store->getAllModuleSettings();
             $registry = ServiceRunner::getModuleRegistry();
+
+            // Statistik kunjungan SIMRS ringan untuk periode & filter terpilih (opsional, aman jika DB sedang offline)
+            $visitStats = null;
+            try {
+                $dbCtx = satusehat_bootstrap(true);
+                /** @var mysqli $db */
+                $db = $dbCtx['db'];
+                $whereSql = "rp.tgl_registrasi BETWEEN ? AND ?";
+                $types = 'ss';
+                $params = [$tgl1, $tgl2];
+                if ($kdPj !== '') {
+                    $whereSql .= " AND rp.kd_pj = ?";
+                    $types .= 's';
+                    $params[] = $kdPj;
+                }
+                if ($stLanjut !== '') {
+                    $whereSql .= " AND rp.status_lanjut = ?";
+                    $types .= 's';
+                    $params[] = $stLanjut;
+                }
+                $stmtV = $db->prepare("
+                    SELECT COUNT(*) AS total_kunjungan,
+                           SUM(CASE WHEN se.id_encounter IS NOT NULL AND se.id_encounter <> '' THEN 1 ELSE 0 END) AS encounter_sent,
+                           SUM(CASE WHEN rp.status_bayar = 'Sudah Bayar' THEN 1 ELSE 0 END) AS sudah_bayar
+                    FROM reg_periksa rp
+                    LEFT JOIN satu_sehat_encounter se ON se.no_rawat = rp.no_rawat
+                    WHERE {$whereSql}
+                ");
+                if ($stmtV) {
+                    $stmtV->bind_param($types, ...$params);
+                    $stmtV->execute();
+                    $vr = $stmtV->get_result()->fetch_assoc();
+                    $stmtV->close();
+                    if ($vr) {
+                        $visitStats = [
+                            'total_kunjungan' => (int)($vr['total_kunjungan'] ?? 0),
+                            'encounter_sent'  => (int)($vr['encounter_sent'] ?? 0),
+                            'sudah_bayar'     => (int)($vr['sudah_bayar'] ?? 0),
+                        ];
+                    }
+                }
+            } catch (Throwable $ignoreDbErr) {
+                $visitStats = null;
+            }
 
             $modules = [];
             foreach ($registry as $key => $meta) {
                 $lr = $latestRuns[$key] ?? null;
-                $td = $todayByMod[$key] ?? ['sent' => 0, 'failed' => 0, 'skipped' => 0];
+                $td = $periodByMod[$key] ?? ['sent' => 0, 'failed' => 0, 'skipped' => 0, 'dry_run' => 0];
                 $modules[] = [
                     'key'         => $key,
                     'name'        => $meta['name'],
@@ -63,10 +120,14 @@ try {
                     'desc'        => $meta['desc'],
                     'enabled'     => $settings[$key] ?? true,
                     'today'       => $td,
+                    'period'      => $td,
                     'last_run'    => $lr ? [
                         'run_id'      => (int)$lr['run_id'],
                         'status'      => $lr['status'],
                         'finished_at' => $lr['finished_at'] ?: $lr['started_at'],
+                        'tgl1'        => (string)($lr['run_tgl1'] ?? ''),
+                        'tgl2'        => (string)($lr['run_tgl2'] ?? ''),
+                        'dry_run'     => ((int)($lr['run_dry_run'] ?? 0)) === 1,
                         'found'       => (int)$lr['found_count'],
                         'sent'        => (int)$lr['sent_count'],
                         'failed'      => (int)$lr['failed_count'],
@@ -81,6 +142,13 @@ try {
                 'success'         => true,
                 'server_time'     => date('Y-m-d H:i:s'),
                 'org_id'          => $ctx['org_id'],
+                'filters'         => [
+                    'tgl1'          => $tgl1,
+                    'tgl2'          => $tgl2,
+                    'kd_pj'         => $kdPj,
+                    'status_lanjut' => $stLanjut,
+                ],
+                'visit_stats'     => $visitStats,
                 'summary'         => $summary,
                 'default_filters' => $store->getDefaultFilters(),
                 'modules'         => $modules,
@@ -146,6 +214,8 @@ try {
                 'module_key' => trim((string)($_GET['module_key'] ?? '')),
                 'status'     => trim((string)($_GET['status'] ?? '')),
                 'date'       => trim((string)($_GET['date'] ?? '')),
+                'tgl1'       => trim((string)($_GET['tgl1'] ?? '')),
+                'tgl2'       => trim((string)($_GET['tgl2'] ?? '')),
                 'search'     => trim((string)($_GET['search'] ?? '')),
                 'run_id'     => (int)($_GET['run_id'] ?? 0),
             ];
@@ -192,7 +262,7 @@ try {
             $module = isset($_POST['module']) ? trim((string)$_POST['module']) : null;
             $tgl1 = trim((string)($_POST['tgl1'] ?? date('Y-m-d')));
             $tgl2 = trim((string)($_POST['tgl2'] ?? date('Y-m-d')));
-            $dryRun = ((string)($_POST['dry_run'] ?? '0')) === '1';
+            $dryRun = false;
             $filters = [
                 'kd_pj'         => trim((string)($_POST['kd_pj'] ?? '')),
                 'status_lanjut' => trim((string)($_POST['status_lanjut'] ?? '')),
@@ -201,6 +271,9 @@ try {
 
             if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl1) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl2)) {
                 throw new RuntimeException('Format tanggal harus YYYY-MM-DD');
+            }
+            if ($tgl1 > $tgl2) {
+                [$tgl1, $tgl2] = [$tgl2, $tgl1];
             }
 
             $res = $runner->run($mode, $tgl1, $tgl2, $module, $dryRun, 'web', null, $filters);
