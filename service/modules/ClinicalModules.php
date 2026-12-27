@@ -660,94 +660,274 @@ class ClinicalModules extends BaseSyncModule
     }
 
     /**
-     * Modul 8: dietgizi (ADIME Gizi -> Composition)
+     * Modul 8: dietgizi (ADIME Gizi + Asuhan Gizi -> Composition Discharge Diet)
+     * - Membaca dari catatan_adime_gizi (kolom instruksi) DAN asuhan_gizi (kolom intervensi_gizi)
+     * - Filter tanggal mencakup tgl_registrasi ATAU tanggal input gizi agar pasien Ranap tetap terjaring
+     * - Fallback author ke DPJP jika NIK Ahli Gizi (nip) belum 16 digit
      */
     public function runDietGizi(string $tgl1, string $tgl2): void
     {
         $orgId = $this->client->getOrgId();
-        $sql = "SELECT reg_periksa.tgl_registrasi, reg_periksa.jam_reg, reg_periksa.no_rawat,
-                       pasien.nm_pasien, pasien.no_ktp, satu_sehat_encounter.id_encounter,
-                       catatan_adime_gizi.instruksi, pegawai.nama, pegawai.no_ktp AS ktppraktisi,
-                       catatan_adime_gizi.tanggal
-                FROM reg_periksa
-                INNER JOIN pasien ON reg_periksa.no_rkm_medis = pasien.no_rkm_medis
-                INNER JOIN satu_sehat_encounter ON satu_sehat_encounter.no_rawat = reg_periksa.no_rawat
-                INNER JOIN catatan_adime_gizi ON catatan_adime_gizi.no_rawat = reg_periksa.no_rawat
-                INNER JOIN pegawai ON catatan_adime_gizi.nip = pegawai.nik
-                LEFT JOIN satu_sehat_diet ON satu_sehat_diet.no_rawat = catatan_adime_gizi.no_rawat
-                                         AND satu_sehat_diet.tanggal = catatan_adime_gizi.tanggal
-                WHERE catatan_adime_gizi.instruksi <> '' AND catatan_adime_gizi.instruksi IS NOT NULL
-                  AND (satu_sehat_diet.id_diet IS NULL OR satu_sehat_diet.id_diet = '')
-                  AND reg_periksa.tgl_registrasi BETWEEN ? AND ?";
 
-        foreach ($this->queryRegRows($sql, 'ss', [$tgl1, $tgl2]) as $row) {
-            if ($this->limitReached()) {
-                break;
-            }
-            $this->currentNoRawat = (string)$row['no_rawat'];
-            $this->stats['found']++;
-            $ref = "{$row['no_rawat']} ({$row['tanggal']})";
-            $ihs = $this->resolveIhs((string)$row['no_ktp'], (string)$row['ktppraktisi'], $ref, (string)$row['nm_pasien'], '/Composition');
-            if ($ihs === null) {
-                continue;
-            }
-            $isoTgl = str_replace(' ', 'T', trim((string)$row['tanggal'])) . '+07:00';
-            $payload = [
-                'resourceType' => 'Composition',
-                'identifier'   => [
-                    'system' => 'http://sys-ids.kemkes.go.id/composition/' . $orgId,
-                    'value'  => $row['no_rawat'],
-                ],
-                'status'       => 'final',
-                'type'         => [
-                    'coding' => [[
-                        'system'  => 'http://loinc.org',
-                        'code'    => '18842-5',
-                        'display' => 'Discharge summary',
-                    ]],
-                ],
-                'category'     => [[
-                    'coding' => [[
-                        'system'  => 'http://loinc.org',
-                        'code'    => 'LP173421-1',
-                        'display' => 'Report',
-                    ]],
-                ]],
-                'subject'      => [
-                    'reference' => 'Patient/' . $ihs['patient'],
-                    'display'   => $row['nm_pasien'],
-                ],
-                'encounter'    => [
-                    'reference' => 'Encounter/' . $row['id_encounter'],
-                    'display'   => "Kunjungan {$row['nm_pasien']} pada tanggal {$row['tgl_registrasi']} dengan nomor kunjungan {$row['no_rawat']}",
-                ],
-                'date'         => $isoTgl,
-                'author'       => [[
-                    'reference' => 'Practitioner/' . $ihs['practitioner'],
-                    'display'   => $row['nama'],
-                ]],
-                'title'        => 'Modul Gizi',
-                'custodian'    => ['reference' => 'Organization/' . $orgId],
-                'section'      => [[
-                    'code' => [
+        // Sumber 1: catatan_adime_gizi
+        $sqlAdime = "SELECT reg_periksa.tgl_registrasi, reg_periksa.jam_reg, reg_periksa.no_rawat,
+                            pasien.nm_pasien, pasien.no_ktp, satu_sehat_encounter.id_encounter,
+                            catatan_adime_gizi.instruksi AS isi_diet,
+                            IFNULL(catatan_adime_gizi.intervensi, '') AS intervensi_extra,
+                            IFNULL(peg_nip.nama, '') AS nm_petugas, IFNULL(peg_nip.no_ktp, '') AS ktp_petugas,
+                            IFNULL(peg_dok.nama, '') AS nm_dokter, IFNULL(peg_dok.no_ktp, '') AS ktp_dokter,
+                            catatan_adime_gizi.tanggal AS tgl_simpan
+                     FROM reg_periksa
+                     INNER JOIN pasien ON reg_periksa.no_rkm_medis = pasien.no_rkm_medis
+                     INNER JOIN satu_sehat_encounter ON satu_sehat_encounter.no_rawat = reg_periksa.no_rawat
+                     INNER JOIN catatan_adime_gizi ON catatan_adime_gizi.no_rawat = reg_periksa.no_rawat
+                     LEFT JOIN pegawai peg_nip ON catatan_adime_gizi.nip = peg_nip.nik
+                     LEFT JOIN pegawai peg_dok ON reg_periksa.kd_dokter = peg_dok.nik
+                     LEFT JOIN satu_sehat_diet ON satu_sehat_diet.no_rawat = catatan_adime_gizi.no_rawat
+                                              AND satu_sehat_diet.tanggal = catatan_adime_gizi.tanggal
+                     WHERE catatan_adime_gizi.instruksi <> '' AND catatan_adime_gizi.instruksi IS NOT NULL
+                       AND (satu_sehat_diet.id_diet IS NULL OR satu_sehat_diet.id_diet = '')
+                       AND (reg_periksa.tgl_registrasi BETWEEN ? AND ? OR DATE(catatan_adime_gizi.tanggal) BETWEEN ? AND ?)";
+
+        // Sumber 2: asuhan_gizi (tanggal bertipe DATE -> disimpan sebagai 'YYYY-MM-DD 00:00:00' di satu_sehat_diet)
+        $sqlAsuhan = "SELECT reg_periksa.tgl_registrasi, reg_periksa.jam_reg, reg_periksa.no_rawat,
+                             pasien.nm_pasien, pasien.no_ktp, satu_sehat_encounter.id_encounter,
+                             asuhan_gizi.intervensi_gizi AS isi_diet,
+                             IFNULL(asuhan_gizi.diagnosis, '') AS intervensi_extra,
+                             IFNULL(peg_nip.nama, '') AS nm_petugas, IFNULL(peg_nip.no_ktp, '') AS ktp_petugas,
+                             IFNULL(peg_dok.nama, '') AS nm_dokter, IFNULL(peg_dok.no_ktp, '') AS ktp_dokter,
+                             CONCAT(asuhan_gizi.tanggal, ' 00:00:00') AS tgl_simpan
+                      FROM reg_periksa
+                      INNER JOIN pasien ON reg_periksa.no_rkm_medis = pasien.no_rkm_medis
+                      INNER JOIN satu_sehat_encounter ON satu_sehat_encounter.no_rawat = reg_periksa.no_rawat
+                      INNER JOIN asuhan_gizi ON asuhan_gizi.no_rawat = reg_periksa.no_rawat
+                      LEFT JOIN pegawai peg_nip ON asuhan_gizi.nip = peg_nip.nik
+                      LEFT JOIN pegawai peg_dok ON reg_periksa.kd_dokter = peg_dok.nik
+                      LEFT JOIN satu_sehat_diet ON satu_sehat_diet.no_rawat = asuhan_gizi.no_rawat
+                                               AND satu_sehat_diet.tanggal = CONCAT(asuhan_gizi.tanggal, ' 00:00:00')
+                      WHERE asuhan_gizi.intervensi_gizi <> '' AND asuhan_gizi.intervensi_gizi IS NOT NULL
+                        AND (satu_sehat_diet.id_diet IS NULL OR satu_sehat_diet.id_diet = '')
+                        AND (reg_periksa.tgl_registrasi BETWEEN ? AND ? OR asuhan_gizi.tanggal BETWEEN ? AND ?)";
+
+        foreach ([['ADIME', $sqlAdime], ['AsuhanGizi', $sqlAsuhan]] as [$label, $sql]) {
+            foreach ($this->queryRegRows($sql, 'ssss', [$tgl1, $tgl2, $tgl1, $tgl2]) as $row) {
+                if ($this->limitReached()) {
+                    return;
+                }
+                $this->currentNoRawat = (string)$row['no_rawat'];
+                $this->stats['found']++;
+                $ref = "{$row['no_rawat']} ({$label} {$row['tgl_simpan']})";
+
+                $ktpNip = trim((string)$row['ktp_petugas']);
+                $ktpDok = trim((string)$row['ktp_dokter']);
+                if (preg_match('/^\d{16}$/', $ktpNip)) {
+                    $ktpAuthor = $ktpNip;
+                    $nmAuthor = (string)$row['nm_petugas'];
+                } else {
+                    $ktpAuthor = $ktpDok;
+                    $nmAuthor = (string)$row['nm_dokter'];
+                }
+
+                $ihs = $this->resolveIhs((string)$row['no_ktp'], $ktpAuthor, $ref, (string)$row['nm_pasien'], '/Composition');
+                if ($ihs === null) {
+                    continue;
+                }
+
+                $isoTgl = str_replace(' ', 'T', trim((string)$row['tgl_simpan'])) . '+07:00';
+                $divText = trim((string)$row['isi_diet']);
+                if ($label === 'AsuhanGizi' && trim((string)$row['intervensi_extra']) !== '') {
+                    $divText = "Intervensi Gizi: {$divText}\nDiagnosis Gizi: " . trim((string)$row['intervensi_extra']);
+                }
+
+                $payload = [
+                    'resourceType' => 'Composition',
+                    'identifier'   => [
+                        'system' => 'http://sys-ids.kemkes.go.id/composition/' . $orgId,
+                        'value'  => $row['no_rawat'],
+                    ],
+                    'status'       => 'final',
+                    'type'         => [
                         'coding' => [[
                             'system'  => 'http://loinc.org',
-                            'code'    => '42344-2',
-                            'display' => 'Discharge diet (narrative)',
+                            'code'    => '18842-5',
+                            'display' => 'Discharge summary',
                         ]],
                     ],
-                    'text' => [
-                        'status' => 'additional',
-                        'div'    => $this->cleanText($row['instruksi']),
+                    'category'     => [[
+                        'coding' => [[
+                            'system'  => 'http://loinc.org',
+                            'code'    => 'LP173421-1',
+                            'display' => 'Report',
+                        ]],
+                    ]],
+                    'subject'      => [
+                        'reference' => 'Patient/' . $ihs['patient'],
+                        'display'   => $row['nm_pasien'],
                     ],
-                ]],
-            ];
-            $this->sendFhir('POST', '/Composition', $payload, $ref, (string)$row['nm_pasien'], function (string $id) use ($row) {
-                $this->insertIgnore('satu_sehat_diet', ['no_rawat', 'tanggal', 'id_diet'], [
-                    $row['no_rawat'], $row['tanggal'], $id,
-                ]);
-            });
+                    'encounter'    => [
+                        'reference' => 'Encounter/' . $row['id_encounter'],
+                        'display'   => "Kunjungan {$row['nm_pasien']} pada tanggal {$row['tgl_registrasi']} dengan nomor kunjungan {$row['no_rawat']}",
+                    ],
+                    'date'         => $isoTgl,
+                    'author'       => [[
+                        'reference' => 'Practitioner/' . $ihs['practitioner'],
+                        'display'   => $nmAuthor,
+                    ]],
+                    'title'        => ($label === 'AsuhanGizi') ? 'Asuhan Gizi & Diet' : 'Modul Gizi',
+                    'custodian'    => ['reference' => 'Organization/' . $orgId],
+                    'section'      => [[
+                        'code' => [
+                            'coding' => [[
+                                'system'  => 'http://loinc.org',
+                                'code'    => '42344-2',
+                                'display' => 'Discharge diet (narrative)',
+                            ]],
+                        ],
+                        'text' => [
+                            'status' => 'additional',
+                            'div'    => $this->cleanText($divText),
+                        ],
+                    ]],
+                ];
+                $this->sendFhir('POST', '/Composition', $payload, $ref, (string)$row['nm_pasien'], function (string $id) use ($row) {
+                    $this->insertIgnore('satu_sehat_diet', ['no_rawat', 'tanggal', 'id_diet'], [
+                        $row['no_rawat'], $row['tgl_simpan'], $id,
+                    ]);
+                });
+            }
         }
+    }
+
+    /**
+     * Modul 8b: nutritionorder (ADIME Gizi + Asuhan Gizi -> NutritionOrder)
+     * - Terpisah dari dietgizi (Composition), hasil tersimpan di tabel MySQL satu_sehat_nutritionorder
+     * - Deteksi otomatis tipe diet SNOMED-CT dari teks intervensi/instruksi gizi
+     */
+    public function runNutritionOrder(string $tgl1, string $tgl2): void
+    {
+        $sqlAdime = "SELECT reg_periksa.tgl_registrasi, reg_periksa.jam_reg, reg_periksa.no_rawat,
+                            pasien.nm_pasien, pasien.no_ktp, satu_sehat_encounter.id_encounter,
+                            catatan_adime_gizi.instruksi AS isi_diet,
+                            IFNULL(catatan_adime_gizi.intervensi, '') AS intervensi_extra,
+                            IFNULL(peg_nip.nama, '') AS nm_petugas, IFNULL(peg_nip.no_ktp, '') AS ktp_petugas,
+                            IFNULL(peg_dok.nama, '') AS nm_dokter, IFNULL(peg_dok.no_ktp, '') AS ktp_dokter,
+                            catatan_adime_gizi.tanggal AS tgl_simpan
+                     FROM reg_periksa
+                     INNER JOIN pasien ON reg_periksa.no_rkm_medis = pasien.no_rkm_medis
+                     INNER JOIN satu_sehat_encounter ON satu_sehat_encounter.no_rawat = reg_periksa.no_rawat
+                     INNER JOIN catatan_adime_gizi ON catatan_adime_gizi.no_rawat = reg_periksa.no_rawat
+                     LEFT JOIN pegawai peg_nip ON catatan_adime_gizi.nip = peg_nip.nik
+                     LEFT JOIN pegawai peg_dok ON reg_periksa.kd_dokter = peg_dok.nik
+                     LEFT JOIN satu_sehat_nutritionorder sno ON sno.no_rawat = catatan_adime_gizi.no_rawat
+                                                            AND sno.tanggal = catatan_adime_gizi.tanggal
+                     WHERE catatan_adime_gizi.instruksi <> '' AND catatan_adime_gizi.instruksi IS NOT NULL
+                       AND (sno.id_nutritionorder IS NULL OR sno.id_nutritionorder = '')
+                       AND (reg_periksa.tgl_registrasi BETWEEN ? AND ? OR DATE(catatan_adime_gizi.tanggal) BETWEEN ? AND ?)";
+
+        $sqlAsuhan = "SELECT reg_periksa.tgl_registrasi, reg_periksa.jam_reg, reg_periksa.no_rawat,
+                             pasien.nm_pasien, pasien.no_ktp, satu_sehat_encounter.id_encounter,
+                             asuhan_gizi.intervensi_gizi AS isi_diet,
+                             IFNULL(asuhan_gizi.diagnosis, '') AS intervensi_extra,
+                             IFNULL(peg_nip.nama, '') AS nm_petugas, IFNULL(peg_nip.no_ktp, '') AS ktp_petugas,
+                             IFNULL(peg_dok.nama, '') AS nm_dokter, IFNULL(peg_dok.no_ktp, '') AS ktp_dokter,
+                             CONCAT(asuhan_gizi.tanggal, ' 00:00:00') AS tgl_simpan
+                      FROM reg_periksa
+                      INNER JOIN pasien ON reg_periksa.no_rkm_medis = pasien.no_rkm_medis
+                      INNER JOIN satu_sehat_encounter ON satu_sehat_encounter.no_rawat = reg_periksa.no_rawat
+                      INNER JOIN asuhan_gizi ON asuhan_gizi.no_rawat = reg_periksa.no_rawat
+                      LEFT JOIN pegawai peg_nip ON asuhan_gizi.nip = peg_nip.nik
+                      LEFT JOIN pegawai peg_dok ON reg_periksa.kd_dokter = peg_dok.nik
+                      LEFT JOIN satu_sehat_nutritionorder sno ON sno.no_rawat = asuhan_gizi.no_rawat
+                                                             AND sno.tanggal = CONCAT(asuhan_gizi.tanggal, ' 00:00:00')
+                      WHERE asuhan_gizi.intervensi_gizi <> '' AND asuhan_gizi.intervensi_gizi IS NOT NULL
+                        AND (sno.id_nutritionorder IS NULL OR sno.id_nutritionorder = '')
+                        AND (reg_periksa.tgl_registrasi BETWEEN ? AND ? OR asuhan_gizi.tanggal BETWEEN ? AND ?)";
+
+        foreach ([['ADIME', $sqlAdime], ['AsuhanGizi', $sqlAsuhan]] as [$label, $sql]) {
+            foreach ($this->queryRegRows($sql, 'ssss', [$tgl1, $tgl2, $tgl1, $tgl2]) as $row) {
+                if ($this->limitReached()) {
+                    return;
+                }
+
+                $this->currentNoRawat = (string)$row['no_rawat'];
+                $this->stats['found']++;
+                $ref = "{$row['no_rawat']} ({$label} NO {$row['tgl_simpan']})";
+
+                $ktpNip = trim((string)$row['ktp_petugas']);
+                $ktpDok = trim((string)$row['ktp_dokter']);
+                if (preg_match('/^\d{16}$/', $ktpNip)) {
+                    $ktpOrd = $ktpNip;
+                    $nmOrd = (string)$row['nm_petugas'];
+                } else {
+                    $ktpOrd = $ktpDok;
+                    $nmOrd = (string)$row['nm_dokter'];
+                }
+
+                $ihs = $this->resolveIhs((string)$row['no_ktp'], $ktpOrd, $ref, (string)$row['nm_pasien'], '/NutritionOrder');
+                if ($ihs === null) {
+                    continue;
+                }
+
+                $isoTgl = str_replace(' ', 'T', trim((string)$row['tgl_simpan'])) . '+07:00';
+                $instruction = trim((string)preg_replace('/\s+/', ' ', (string)$row['isi_diet']));
+                $snomed = self::detectSnomedDiet((string)$row['isi_diet'] . ' ' . (string)$row['intervensi_extra']);
+
+                $payload = [
+                    'resourceType' => 'NutritionOrder',
+                    'status'       => 'active',
+                    'intent'       => 'order',
+                    'patient'      => [
+                        'reference' => 'Patient/' . $ihs['patient'],
+                        'display'   => (string)$row['nm_pasien'],
+                    ],
+                    'encounter'    => ['reference' => 'Encounter/' . $row['id_encounter']],
+                    'dateTime'     => $isoTgl,
+                    'orderer'      => [
+                        'reference' => 'Practitioner/' . $ihs['practitioner'],
+                        'display'   => $nmOrd,
+                    ],
+                    'oralDiet'     => [
+                        'type' => [[
+                            'coding' => [[
+                                'system'  => 'http://snomed.info/sct',
+                                'code'    => $snomed['code'],
+                                'display' => $snomed['display'],
+                            ]],
+                        ]],
+                        'instruction' => $instruction,
+                    ],
+                ];
+
+                $noRawat = (string)$row['no_rawat'];
+                $tglSimpan = (string)$row['tgl_simpan'];
+                $this->sendFhir('POST', '/NutritionOrder', $payload, $ref, (string)$row['nm_pasien'], function (string $id) use ($noRawat, $tglSimpan) {
+                    $this->insertIgnore('satu_sehat_nutritionorder', ['no_rawat', 'tanggal', 'id_nutritionorder'], [
+                        $noRawat, $tglSimpan, $id,
+                    ]);
+                });
+            }
+        }
+    }
+
+    public static function detectSnomedDiet(string $text): array
+    {
+        $t = mb_strtolower($text);
+        if (preg_match('/\b(cair|ngt|nephrisol|enteral|sonde)\b/i', $t)) {
+            return ['code' => '437401000124100', 'display' => 'Liquid diet'];
+        }
+        if (preg_match('/\b(rprg|rendah protein|rp\b|ginjal|ckd)\b/i', $t)) {
+            return ['code' => '437051000124101', 'display' => 'Low protein diet'];
+        }
+        if (preg_match('/\b(dm|dmdjrg|diabetes|diabetik|rendah gula)\b/i', $t)) {
+            return ['code' => '160670007', 'display' => 'Diabetic diet'];
+        }
+        if (preg_match('/\b(djrg|rg\b|rendah garam|hipertensi|stroke|jantung)\b/i', $t)) {
+            return ['code' => '438131005', 'display' => 'Low sodium diet'];
+        }
+        if (preg_match('/\b(lunak|bubur|bbrg|bb\b|dl\b|etpt)\b/i', $t)) {
+            return ['code' => '437421000124105', 'display' => 'Soft diet'];
+        }
+        return ['code' => '435801000124108', 'display' => 'General healthful diet'];
     }
 
     /**
@@ -945,7 +1125,9 @@ class ClinicalModules extends BaseSyncModule
     }
 
     /**
-     * Modul 10: alergi (AllergyIntolerance - Ralan & Ranap; BUG JAR status Ranap diperbaiki)
+     * Modul 10: alergi (AllergyIntolerance - Ralan & Ranap)
+     * - Filter negasi agar kalimat seperti "tidak ada alergi obat" tidak salah terkirim
+     * - Fallback recorder ke DPJP (reg_periksa.kd_dokter) jika NIK petugas input (nip) belum 16 digit
      */
     public function runAlergi(string $tgl1, string $tgl2): void
     {
@@ -969,19 +1151,21 @@ class ClinicalModules extends BaseSyncModule
             $st = $s['status'];
             $sql = "SELECT reg_periksa.tgl_registrasi, reg_periksa.jam_reg, reg_periksa.no_rawat,
                            pasien.nm_pasien, pasien.no_ktp, satu_sehat_encounter.id_encounter,
-                           {$src}.alergi, pegawai.nama, pegawai.no_ktp AS ktppraktisi,
+                           {$src}.alergi,
+                           IFNULL(peg_nip.nama, '') AS nm_petugas, IFNULL(peg_nip.no_ktp, '') AS ktp_petugas,
+                           IFNULL(peg_dok.nama, '') AS nm_dokter, IFNULL(peg_dok.no_ktp, '') AS ktp_dokter,
                            {$src}.tgl_perawatan, {$src}.jam_rawat
                     FROM reg_periksa
                     INNER JOIN pasien ON reg_periksa.no_rkm_medis = pasien.no_rkm_medis
                     INNER JOIN satu_sehat_encounter ON satu_sehat_encounter.no_rawat = reg_periksa.no_rawat
                     INNER JOIN {$src} ON {$src}.no_rawat = reg_periksa.no_rawat
-                    INNER JOIN pegawai ON {$src}.nip = pegawai.nik
+                    LEFT JOIN pegawai peg_nip ON {$src}.nip = peg_nip.nik
+                    LEFT JOIN pegawai peg_dok ON reg_periksa.kd_dokter = peg_dok.nik
                     LEFT JOIN satu_sehat_allergy_intolerance ai ON ai.no_rawat = {$src}.no_rawat
                                     AND ai.tgl_perawatan = {$src}.tgl_perawatan
                                     AND ai.jam_rawat = {$src}.jam_rawat
                                     AND ai.status = '{$st}'
                     WHERE {$src}.alergi <> '' AND {$src}.alergi IS NOT NULL
-                      AND LOWER(TRIM({$src}.alergi)) NOT IN ('-', 'tidak ada', 'tidak', 'tdk ada', 'none', 'nihil', '0')
                       AND (ai.id_allergy_intolerance IS NULL OR ai.id_allergy_intolerance = '')
                       AND reg_periksa.tgl_registrasi BETWEEN ? AND ?";
 
@@ -990,7 +1174,12 @@ class ClinicalModules extends BaseSyncModule
                     return;
                 }
                 $this->currentNoRawat = (string)$row['no_rawat'];
-                $alergiLower = mb_strtolower(trim((string)$row['alergi']));
+                $alergiRaw = trim((string)$row['alergi']);
+                if (self::isNegatedAlergiText($alergiRaw)) {
+                    continue;
+                }
+
+                $alergiLower = mb_strtolower($alergiRaw);
                 $matched = null;
                 foreach ($mappings as $m) {
                     $kw = mb_strtolower(trim((string)($m['keyword'] ?? '')));
@@ -1000,12 +1189,23 @@ class ClinicalModules extends BaseSyncModule
                     }
                 }
                 if ($matched === null) {
-                    continue; // Sama seperti JAR: hanya kirim jika cocok dengan keyword mapping
+                    continue;
+                }
+
+                // Pilih NIK petugas input jika 16 digit, fallback ke DPJP (kd_dokter)
+                $ktpNip = trim((string)$row['ktp_petugas']);
+                $ktpDok = trim((string)$row['ktp_dokter']);
+                if (preg_match('/^\d{16}$/', $ktpNip)) {
+                    $ktpRecorder = $ktpNip;
+                    $nmRecorder = (string)$row['nm_petugas'];
+                } else {
+                    $ktpRecorder = $ktpDok;
+                    $nmRecorder = (string)$row['nm_dokter'];
                 }
 
                 $this->stats['found']++;
                 $ref = "{$row['no_rawat']} ({$st} Alergi)";
-                $ihs = $this->resolveIhs((string)$row['no_ktp'], (string)$row['ktppraktisi'], $ref, (string)$row['nm_pasien'], '/AllergyIntolerance');
+                $ihs = $this->resolveIhs((string)$row['no_ktp'], $ktpRecorder, $ref, (string)$row['nm_pasien'], '/AllergyIntolerance');
                 if ($ihs === null) {
                     continue;
                 }
@@ -1037,7 +1237,7 @@ class ClinicalModules extends BaseSyncModule
                             'code'    => $matched['coding_code'],
                             'display' => $matched['coding_display'],
                         ]],
-                        'text' => $matched['text'] ?? $row['alergi'],
+                        'text' => $alergiRaw,
                     ],
                     'patient'            => [
                         'reference' => 'Patient/' . $ihs['patient'],
@@ -1050,17 +1250,25 @@ class ClinicalModules extends BaseSyncModule
                     'recordedDate'       => $this->isoDateTime($row['tgl_perawatan'], $row['jam_rawat']),
                     'recorder'           => [
                         'reference' => 'Practitioner/' . $ihs['practitioner'],
-                        'display'   => $row['nama'],
+                        'display'   => $nmRecorder,
                     ],
                 ];
                 $this->sendFhir('POST', '/AllergyIntolerance', $payload, $ref, (string)$row['nm_pasien'], function (string $id) use ($row, $st) {
-                    // BUG FIX: Gunakan $st ('Ralan' / 'Ranap'), bukan hardcode 'Ralan' seperti di JAR!
                     $this->insertIgnore('satu_sehat_allergy_intolerance', ['no_rawat', 'tgl_perawatan', 'jam_rawat', 'status', 'id_allergy_intolerance'], [
                         $row['no_rawat'], $row['tgl_perawatan'], $row['jam_rawat'], $st, $id,
                     ]);
                 });
             }
         }
+    }
+
+    public static function isNegatedAlergiText(string $text): bool
+    {
+        $t = mb_strtolower(trim($text));
+        if ($t === '' || preg_match('/^[\-\*\(\)\.\,\s0-9\/_+]+$/', $t)) {
+            return true;
+        }
+        return (bool)preg_match('/\b(tidak|tdk|tidk|tidka|tida|titdak|tidakl|tidakj|t6idak|tidakada|tak|bukan|tanpa|nihil|none|no|belum|negatif|neg)\b/i', $t);
     }
 
     /**

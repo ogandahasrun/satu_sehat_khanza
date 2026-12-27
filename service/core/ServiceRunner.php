@@ -89,9 +89,14 @@ class ServiceRunner
                 'desc' => 'Penilaian klinis SOAP (butuh Condition)',
             ],
             'dietgizi' => [
-                'name' => 'Diet / ADIME Gizi', 'category' => 'Klinis', 'fhir' => 'Composition',
+                'name' => 'Diet / ADIME Gizi (Composition)', 'category' => 'Klinis', 'fhir' => 'Composition',
                 'schedule' => 'full', 'class' => ClinicalModules::class, 'method' => 'runDietGizi', 'args' => [],
-                'desc' => 'Instruksi diet & gizi pasien',
+                'desc' => 'Instruksi diet dari ADIME & Asuhan Gizi (Composition)',
+            ],
+            'nutritionorder' => [
+                'name' => 'Instruksi Gizi (NutritionOrder)', 'category' => 'Klinis', 'fhir' => 'NutritionOrder',
+                'schedule' => 'full', 'class' => ClinicalModules::class, 'method' => 'runNutritionOrder', 'args' => [],
+                'desc' => 'Order gizi oral/enteral SNOMED dari ADIME & Asuhan Gizi',
             ],
             'medicationrequest' => [
                 'name' => 'MedicationRequest (Resep)', 'category' => 'Farmasi', 'fhir' => 'MedicationRequest',

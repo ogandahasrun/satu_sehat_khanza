@@ -254,7 +254,8 @@ class PatientMonitorService
             ['group' => 'Klinis', 'name' => 'Clinical Impression', 'sent' => $cnt1("SELECT COUNT(*) c FROM satu_sehat_clinicalimpression WHERE no_rawat=?")],
             ['group' => 'Klinis', 'name' => 'CarePlan (RTL)', 'sent' => $cnt1("SELECT COUNT(*) c FROM satu_sehat_careplan WHERE no_rawat=?")],
             ['group' => 'Klinis', 'name' => 'Alergi', 'sent' => $cnt1("SELECT COUNT(*) c FROM satu_sehat_allergy_intolerance WHERE no_rawat=?")],
-            ['group' => 'Klinis', 'name' => 'Diet / Gizi', 'sent' => $cnt1("SELECT COUNT(*) c FROM satu_sehat_diet WHERE no_rawat=?")],
+            ['group' => 'Klinis', 'name' => 'Diet / Gizi (Composition)', 'sent' => $cnt1("SELECT COUNT(*) c FROM satu_sehat_diet WHERE no_rawat=?")],
+            ['group' => 'Klinis', 'name' => 'Instruksi Gizi (NutritionOrder)', 'sent' => $cnt1("SELECT COUNT(*) c FROM satu_sehat_nutritionorder WHERE no_rawat=?")],
             ['group' => 'Klinis', 'name' => 'Imunisasi / Vaksin', 'sent' => $cnt1("SELECT COUNT(*) c FROM satu_sehat_immunization WHERE no_rawat=?")],
             ['group' => 'Klinis', 'name' => 'EpisodeOfCare (ANC/TBC)', 'sent' => $cnt1("SELECT COUNT(*) c FROM satu_sehat_episodeofcare WHERE no_rawat=?")],
             ['group' => 'Farmasi', 'name' => 'MedicationRequest', 'sent' => $cnt1("SELECT COUNT(*) c FROM satu_sehat_medicationrequest mr INNER JOIN resep_obat ro ON ro.no_resep=mr.no_resep WHERE ro.no_rawat=?") + $cnt1("SELECT COUNT(*) c FROM satu_sehat_medicationrequest_racikan mr INNER JOIN resep_obat ro ON ro.no_resep=mr.no_resep WHERE ro.no_rawat=?")],
@@ -328,6 +329,7 @@ class PatientMonitorService
         $addCounts("SELECT no_rawat, COUNT(*) c FROM satu_sehat_careplan WHERE no_rawat IN ({$ph}) GROUP BY no_rawat", 'clin_sent');
         $addCounts("SELECT no_rawat, COUNT(*) c FROM satu_sehat_allergy_intolerance WHERE no_rawat IN ({$ph}) GROUP BY no_rawat", 'clin_sent');
         $addCounts("SELECT no_rawat, COUNT(*) c FROM satu_sehat_diet WHERE no_rawat IN ({$ph}) GROUP BY no_rawat", 'clin_sent');
+        $addCounts("SELECT no_rawat, COUNT(*) c FROM satu_sehat_nutritionorder WHERE no_rawat IN ({$ph}) GROUP BY no_rawat", 'clin_sent');
 
         // Farmasi
         $addCounts("SELECT no_rawat, COUNT(*) c FROM resep_obat WHERE no_rawat IN ({$ph}) GROUP BY no_rawat", 'farm_src');

@@ -55,7 +55,34 @@ include 'layout/header.php';
             <div class="card-icon"><i class="fas fa-syringe"></i></div>
             <div class="card-info">
                 <h3>Vaksinasi</h3>
-                <p>Kelola Data Vaksin & Imunisasi</p>
+                <p>Kelola Data Vaksin &amp; Imunisasi</p>
+            </div>
+        </div>
+    </a>
+    <a href="satu_sehat_kirim_alergi.php" style="text-decoration: none; color: inherit;">
+        <div class="card stat-card warning">
+            <div class="card-icon"><i class="fas fa-hand-dots"></i></div>
+            <div class="card-info">
+                <h3>Alergi (AllergyIntolerance)</h3>
+                <p>Pantau &amp; Kirim Data Alergi Ralan/Ranap</p>
+            </div>
+        </div>
+    </a>
+    <a href="satu_sehat_kirim_diet.php" style="text-decoration: none; color: inherit;">
+        <div class="card stat-card success">
+            <div class="card-icon"><i class="fas fa-utensils"></i></div>
+            <div class="card-info">
+                <h3>Diet (Composition)</h3>
+                <p>ADIME &amp; Asuhan Gizi → Composition</p>
+            </div>
+        </div>
+    </a>
+    <a href="satu_sehat_kirim_nutrition_order.php" style="text-decoration: none; color: inherit;">
+        <div class="card stat-card primary">
+            <div class="card-icon"><i class="fas fa-bowl-food"></i></div>
+            <div class="card-info">
+                <h3>Instruksi Gizi (NutritionOrder)</h3>
+                <p>Order Diet Oral &amp; Enteral (Terpisah dari Diet)</p>
             </div>
         </div>
     </a>

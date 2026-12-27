@@ -16,6 +16,54 @@
     "text": "Alergi Amoxicillin"
   },
   {
+    "keyword": "amoksilin",
+    "category": "medication",
+    "coding_system": "http://sys-ids.kemkes.go.id/kfa",
+    "coding_code": "91000010",
+    "coding_display": "Amoxicillin",
+    "text": "Alergi Amoxicillin"
+  },
+  {
+    "keyword": "amoksillin",
+    "category": "medication",
+    "coding_system": "http://sys-ids.kemkes.go.id/kfa",
+    "coding_code": "91000010",
+    "coding_display": "Amoxicillin",
+    "text": "Alergi Amoxicillin"
+  },
+  {
+    "keyword": "amoxilin",
+    "category": "medication",
+    "coding_system": "http://sys-ids.kemkes.go.id/kfa",
+    "coding_code": "91000010",
+    "coding_display": "Amoxicillin",
+    "text": "Alergi Amoxicillin"
+  },
+  {
+    "keyword": "ampicillin",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "387170002",
+    "coding_display": "Ampicillin",
+    "text": "Alergi Ampicillin"
+  },
+  {
+    "keyword": "ampicilin",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "387170002",
+    "coding_display": "Ampicillin",
+    "text": "Alergi Ampicillin"
+  },
+  {
+    "keyword": "ampisilin",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "387170002",
+    "coding_display": "Ampicillin",
+    "text": "Alergi Ampicillin"
+  },
+  {
     "keyword": "penicillin",
     "category": "medication",
     "coding_system": "http://snomed.info/sct",
@@ -30,6 +78,86 @@
     "coding_code": "764146007",
     "coding_display": "Penicillin",
     "text": "Alergi Penicillin"
+  },
+  {
+    "keyword": "ceftriaxone",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "372670001",
+    "coding_display": "Ceftriaxone",
+    "text": "Alergi Ceftriaxone"
+  },
+  {
+    "keyword": "ceftriaxon",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "372670001",
+    "coding_display": "Ceftriaxone",
+    "text": "Alergi Ceftriaxone"
+  },
+  {
+    "keyword": "cefadroxil",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "372826007",
+    "coding_display": "Cefadroxil",
+    "text": "Alergi Cefadroxil"
+  },
+  {
+    "keyword": "cefixime",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "387536009",
+    "coding_display": "Cefixime",
+    "text": "Alergi Cefixime"
+  },
+  {
+    "keyword": "ciprofloxacin",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "372840008",
+    "coding_display": "Ciprofloxacin",
+    "text": "Alergi Ciprofloxacin"
+  },
+  {
+    "keyword": "tetracycline",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "372809001",
+    "coding_display": "Tetracycline",
+    "text": "Alergi Tetracycline"
+  },
+  {
+    "keyword": "tetraciklin",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "372809001",
+    "coding_display": "Tetracycline",
+    "text": "Alergi Tetracycline"
+  },
+  {
+    "keyword": "tetrasiklin",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "372809001",
+    "coding_display": "Tetracycline",
+    "text": "Alergi Tetracycline"
+  },
+  {
+    "keyword": "tetra siklin",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "372809001",
+    "coding_display": "Tetracycline",
+    "text": "Alergi Tetracycline"
+  },
+  {
+    "keyword": "sulfa",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "387406002",
+    "coding_display": "Sulfonamide",
+    "text": "Alergi Sulfonamide"
   },
   {
     "keyword": "paracetamol",
@@ -48,7 +176,31 @@
     "text": "Alergi Paracetamol"
   },
   {
+    "keyword": "grafadon",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "387517004",
+    "coding_display": "Paracetamol",
+    "text": "Alergi Paracetamol (Grafadon)"
+  },
+  {
+    "keyword": "pct",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "387517004",
+    "coding_display": "Paracetamol",
+    "text": "Alergi Paracetamol"
+  },
+  {
     "keyword": "ibuprofen",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "387207008",
+    "coding_display": "Ibuprofen",
+    "text": "Alergi Ibuprofen"
+  },
+  {
+    "keyword": "ibu profen",
     "category": "medication",
     "coding_system": "http://snomed.info/sct",
     "coding_code": "387207008",
@@ -64,31 +216,15 @@
     "text": "Alergi Aspirin"
   },
   {
-    "keyword": "sulfa",
-    "category": "medication",
-    "coding_system": "http://snomed.info/sct",
-    "coding_code": "387406002",
-    "coding_display": "Sulfonamide",
-    "text": "Alergi Sulfonamide"
-  },
-  {
-    "keyword": "ceftriaxone",
-    "category": "medication",
-    "coding_system": "http://snomed.info/sct",
-    "coding_code": "372670001",
-    "coding_display": "Ceftriaxone",
-    "text": "Alergi Ceftriaxone"
-  },
-  {
-    "keyword": "cefadroxil",
-    "category": "medication",
-    "coding_system": "http://snomed.info/sct",
-    "coding_code": "372826007",
-    "coding_display": "Cefadroxil",
-    "text": "Alergi Cefadroxil"
-  },
-  {
     "keyword": "asam mefenamat",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "387185008",
+    "coding_display": "Mefenamic acid",
+    "text": "Alergi Asam Mefenamat"
+  },
+  {
+    "keyword": "mefenamat",
     "category": "medication",
     "coding_system": "http://snomed.info/sct",
     "coding_code": "387185008",
@@ -102,6 +238,110 @@
     "coding_code": "387447006",
     "coding_display": "Metamizole",
     "text": "Alergi Antalgin/Metamizole"
+  },
+  {
+    "keyword": "metamizol",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "387447006",
+    "coding_display": "Metamizole",
+    "text": "Alergi Metamizole"
+  },
+  {
+    "keyword": "piroxicam",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "387153008",
+    "coding_display": "Piroxicam",
+    "text": "Alergi Piroxicam"
+  },
+  {
+    "keyword": "diklofenak",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "7034005",
+    "coding_display": "Diclofenac",
+    "text": "Alergi Diclofenac"
+  },
+  {
+    "keyword": "diclofenac",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "7034005",
+    "coding_display": "Diclofenac",
+    "text": "Alergi Diclofenac"
+  },
+  {
+    "keyword": "dexamethasone",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "372584003",
+    "coding_display": "Dexamethasone",
+    "text": "Alergi Dexamethasone"
+  },
+  {
+    "keyword": "dexametason",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "372584003",
+    "coding_display": "Dexamethasone",
+    "text": "Alergi Dexamethasone"
+  },
+  {
+    "keyword": "methylprednisolone",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "116593003",
+    "coding_display": "Methylprednisolone",
+    "text": "Alergi Methylprednisolone"
+  },
+  {
+    "keyword": "metilprednisolon",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "116593003",
+    "coding_display": "Methylprednisolone",
+    "text": "Alergi Methylprednisolone"
+  },
+  {
+    "keyword": "metilprenisolon",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "116593003",
+    "coding_display": "Methylprednisolone",
+    "text": "Alergi Methylprednisolone"
+  },
+  {
+    "keyword": "ambroxol",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "697995005",
+    "coding_display": "Ambroxol",
+    "text": "Alergi Ambroxol"
+  },
+  {
+    "keyword": "nsaid",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "372665008",
+    "coding_display": "Non-steroidal anti-inflammatory agent",
+    "text": "Alergi NSAID"
+  },
+  {
+    "keyword": "analgetik",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "372665008",
+    "coding_display": "Non-steroidal anti-inflammatory agent",
+    "text": "Alergi Analgetik"
+  },
+  {
+    "keyword": "antibiotik",
+    "category": "medication",
+    "coding_system": "http://snomed.info/sct",
+    "coding_code": "255631004",
+    "coding_display": "Antibiotic",
+    "text": "Alergi Antibiotik"
   },
   {
     "keyword": "obat",

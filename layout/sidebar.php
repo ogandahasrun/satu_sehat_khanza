@@ -47,5 +47,20 @@ if (!isset($current_page)) {
                 <i class="fas fa-syringe"></i> Vaksin
             </a>
         </li>
+        <li>
+            <a href="satu_sehat_kirim_alergi.php" class="<?php echo ($current_page == 'alergi') ? 'active' : ''; ?>">
+                <i class="fas fa-hand-dots"></i> Alergi
+            </a>
+        </li>
+        <li>
+            <a href="satu_sehat_kirim_diet.php" class="<?php echo ($current_page == 'diet') ? 'active' : ''; ?>">
+                <i class="fas fa-utensils"></i> Diet (Composition)
+            </a>
+        </li>
+        <li>
+            <a href="satu_sehat_kirim_nutrition_order.php" class="<?php echo ($current_page == 'nutrition_order') ? 'active' : ''; ?>">
+                <i class="fas fa-bowl-food"></i> Instruksi Gizi (NO)
+            </a>
+        </li>
     </ul>
 </aside>

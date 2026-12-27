@@ -1,2 +1,5 @@
 /koneksi.php
 service/storage/monitor.sqlite
+service/storage/monitor.sqlite-wal
+service/storage/monitor.sqlite-shm
+service/storage/locks/*.lock
