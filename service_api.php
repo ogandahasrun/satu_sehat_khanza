@@ -7,7 +7,7 @@ require_once __DIR__ . '/service/bootstrap.php';
 require_once __DIR__ . '/service/core/PatientMonitorService.php';
 
 $action = $_REQUEST['action'] ?? 'overview';
-$needDb = in_array($action, ['run_sync', 'test_connection', 'penjab_list', 'patients', 'patient_detail'], true);
+$needDb = in_array($action, ['run_sync', 'test_connection', 'penjab_list', 'poli_list', 'patients', 'patient_detail'], true);
 
 try {
     if ($action === 'test_connection') {
@@ -53,8 +53,12 @@ try {
             }
             $kdPj = trim((string)($_GET['kd_pj'] ?? ''));
             $stLanjut = trim((string)($_GET['status_lanjut'] ?? ''));
+            $kdPoli = trim((string)($_GET['kd_poli'] ?? ''));
             if (!in_array($stLanjut, ['', 'Ralan', 'Ranap'], true)) {
                 $stLanjut = '';
+            }
+            if ($stLanjut !== 'Ralan') {
+                $kdPoli = '';
             }
 
             $summary = $store->getPeriodSummary($tgl1, $tgl2);
@@ -81,6 +85,11 @@ try {
                     $whereSql .= " AND rp.status_lanjut = ?";
                     $types .= 's';
                     $params[] = $stLanjut;
+                }
+                if ($kdPoli !== '') {
+                    $whereSql .= " AND rp.kd_poli = ?";
+                    $types .= 's';
+                    $params[] = $kdPoli;
                 }
                 $stmtV = $db->prepare("
                     SELECT COUNT(*) AS total_kunjungan,
@@ -147,6 +156,7 @@ try {
                     'tgl2'          => $tgl2,
                     'kd_pj'         => $kdPj,
                     'status_lanjut' => $stLanjut,
+                    'kd_poli'       => $kdPoli,
                 ],
                 'visit_stats'     => $visitStats,
                 'summary'         => $summary,
@@ -160,6 +170,14 @@ try {
             echo json_encode([
                 'success' => true,
                 'penjab'  => $pms->getPenjabList(),
+            ], JSON_UNESCAPED_UNICODE);
+            break;
+
+        case 'poli_list':
+            $pms = new PatientMonitorService($ctx['db'], $store);
+            echo json_encode([
+                'success' => true,
+                'poli'    => $pms->getPoliList(),
             ], JSON_UNESCAPED_UNICODE);
             break;
 
@@ -266,6 +284,7 @@ try {
             $filters = [
                 'kd_pj'         => trim((string)($_POST['kd_pj'] ?? '')),
                 'status_lanjut' => trim((string)($_POST['status_lanjut'] ?? '')),
+                'kd_poli'       => trim((string)($_POST['kd_poli'] ?? '')),
                 'no_rawat'      => trim((string)($_POST['no_rawat'] ?? '')),
             ];
 

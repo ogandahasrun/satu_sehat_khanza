@@ -204,6 +204,7 @@ class ServiceRunner
         $normFilters = [
             'kd_pj'         => trim((string)($filters['kd_pj'] ?? '')),
             'status_lanjut' => trim((string)($filters['status_lanjut'] ?? '')),
+            'kd_poli'       => trim((string)($filters['kd_poli'] ?? '')),
             'no_rawat'      => trim((string)($filters['no_rawat'] ?? '')),
         ];
 

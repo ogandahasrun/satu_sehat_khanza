@@ -95,14 +95,84 @@ $today = date('Y-m-d');
 }
 .pm-modal-backdrop.open { display: flex; }
 .pm-modal {
-    background: #fff; width: 100%; max-width: 960px; max-height: 92vh;
+    background: #fff; width: 100%; max-width: 1120px; max-height: 92vh;
     border-radius: 12px; overflow: hidden; display: flex; flex-direction: column;
 }
 .pm-modal-head {
     padding: 14px 20px; border-bottom: 1px solid var(--border);
     display: flex; justify-content: space-between; align-items: center; gap: 10px;
 }
-.pm-modal-body { padding: 18px 20px; overflow-y: auto; font-size: 13px; }
+.pm-modal-body { padding: 16px 20px; overflow-y: auto; font-size: 13px; }
+.verif-banner {
+    border-radius: 10px; padding: 12px 15px; margin-bottom: 14px; border: 1px solid var(--border);
+}
+.verif-banner.ready { background: #f0fdf4; border-color: #bbf7d0; }
+.verif-banner.notes { background: #fffbeb; border-color: #fde68a; }
+.verif-banner.blocked { background: #fef2f2; border-color: #fecaca; }
+.verif-head {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+    margin-bottom: 10px; font-weight: 700; font-size: 13.5px;
+}
+.verif-checks {
+    display: flex; flex-wrap: wrap; gap: 6px;
+}
+.v-pill {
+    display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px;
+    border-radius: 7px; font-size: 11.5px; font-weight: 500; border: 1px solid transparent;
+}
+.v-pill.ok      { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
+.v-pill.warn    { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+.v-pill.error   { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
+.v-pill.na      { background: #f1f5f9; color: #64748b; border-color: #e2e8f0; }
+
+.dm-tabs {
+    display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 14px;
+}
+.dm-tab {
+    padding: 8px 14px; background: none; border: none; border-bottom: 2px solid transparent;
+    font-family: inherit; font-size: 13px; font-weight: 600; color: var(--text-muted);
+    cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+}
+.dm-tab.active { color: var(--ss-green); border-bottom-color: var(--ss-green); }
+.dm-pane { display: none; }
+.dm-pane.active { display: block; }
+
+.sec-title {
+    font-weight: 700; font-size: 13px; color: #1e293b; margin: 14px 0 8px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.sec-title:first-child { margin-top: 0; }
+.empty-note {
+    padding: 16px; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 8px;
+    color: var(--text-muted); font-size: 12.5px; text-align: center;
+}
+.exam-card {
+    border: 1px solid var(--border); border-radius: 9px; margin-bottom: 10px; overflow: hidden;
+}
+.exam-card-head {
+    background: #f8fafc; padding: 8px 12px; border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px;
+}
+.ttv-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+    gap: 6px; padding: 10px 12px; background: #fff; border-bottom: 1px solid #f1f5f9;
+}
+.ttv-box {
+    background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 5px 8px;
+}
+.ttv-box .lbl { font-size: 10px; color: var(--text-muted); text-transform: uppercase; font-weight: 600; }
+.ttv-box .val { font-size: 12.5px; font-weight: 600; color: var(--text-main); margin-top: 1px; }
+.soap-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 8px; padding: 10px 12px; background: #fff; font-size: 12px;
+}
+.soap-item { background: #f8fafc; border-radius: 6px; padding: 7px 10px; border: 1px solid #f1f5f9; }
+.soap-item .lbl { font-size: 10.5px; font-weight: 700; color: #475569; margin-bottom: 3px; text-transform: uppercase; }
+.soap-item .txt { white-space: pre-wrap; word-break: break-word; color: #1e293b; line-height: 1.4; }
+.issue-strip {
+    padding: 7px 12px; background: #fffbeb; border-top: 1px solid #fde68a;
+    color: #92400e; font-size: 11.5px;
+}
 .res-grid {
     display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
     gap: 8px; margin: 12px 0 18px;
@@ -143,10 +213,16 @@ $today = date('Y-m-d');
     </div>
     <div class="pm-field">
         <label>Status Pasien</label>
-        <select id="fStatusLanjut" class="pm-select" onchange="loadPatients(1)">
+        <select id="fStatusLanjut" class="pm-select" onchange="onStatusLanjutChange()">
             <option value="">Semua (Ralan &amp; Ranap)</option>
             <option value="Ralan">Rawat Jalan (Ralan)</option>
             <option value="Ranap">Rawat Inap (Ranap)</option>
+        </select>
+    </div>
+    <div class="pm-field" id="fieldPoli" style="display:none;">
+        <label>Poliklinik</label>
+        <select id="fKdPoli" class="pm-select" onchange="loadPatients(1)">
+            <option value="">Semua Poliklinik</option>
         </select>
     </div>
     <div class="pm-field">
@@ -336,14 +412,47 @@ async function loadPenjab() {
     } catch (e) {}
 }
 
+async function loadPoli() {
+    try {
+        const res = await fetch('service_api.php?action=poli_list');
+        const data = await res.json();
+        if (!data.success) return;
+        const sel = document.getElementById('fKdPoli');
+        data.poli.forEach(p => {
+            const opt = document.createElement('option');
+            opt.value = p.kd_poli;
+            opt.textContent = `${p.nm_poli} (${p.kd_poli})`;
+            sel.appendChild(opt);
+        });
+    } catch (e) {}
+}
+
+function togglePoliField() {
+    const isRalan = document.getElementById('fStatusLanjut').value === 'Ralan';
+    const wrap = document.getElementById('fieldPoli');
+    const sel = document.getElementById('fKdPoli');
+    wrap.style.display = isRalan ? 'flex' : 'none';
+    if (!isRalan) {
+        sel.value = '';
+    }
+}
+
+function onStatusLanjutChange() {
+    togglePoliField();
+    loadPatients(1);
+}
+
 async function loadPatients(page = 1) {
     curPage = Math.max(1, page);
+    const stLanjut = document.getElementById('fStatusLanjut').value;
+    const kdPoli = stLanjut === 'Ralan' ? document.getElementById('fKdPoli').value : '';
     const params = new URLSearchParams({
         action: 'patients',
         tgl1: document.getElementById('fTgl1').value,
         tgl2: document.getElementById('fTgl2').value,
         kd_pj: document.getElementById('fKdPj').value,
-        status_lanjut: document.getElementById('fStatusLanjut').value,
+        status_lanjut: stLanjut,
+        kd_poli: kdPoli,
         status_bayar: document.getElementById('fStatusBayar').value,
         sync_filter: document.getElementById('fSyncFilter').value,
         search: document.getElementById('fSearch').value.trim(),
@@ -435,12 +544,26 @@ async function loadPatients(page = 1) {
     }
 }
 
+function switchDetailTab(tabKey) {
+    document.querySelectorAll('#detailModal .dm-tab').forEach(b => {
+        b.classList.toggle('active', b.dataset.dtab === tabKey);
+    });
+    document.querySelectorAll('#detailModal .dm-pane').forEach(p => {
+        p.classList.toggle('active', p.id === 'dm-pane-' + tabKey);
+    });
+}
+
+function valOrDash(v) {
+    const s = String(v ?? '').trim();
+    return (s === '' || s === '-') ? '<span style="color:#94a3b8;">-</span>' : esc(s);
+}
+
 async function openDetail(noRawat) {
     activeNoRawat = noRawat;
     document.getElementById('detailModal').classList.add('open');
-    document.getElementById('detailTitle').textContent = 'Detail Pasien — ' + noRawat;
-    document.getElementById('detailSub').textContent = 'Memuat rincian...';
-    document.getElementById('detailBody').innerHTML = '<div style="padding:30px;text-align:center;color:var(--text-muted);"><i class="fas fa-spinner fa-spin"></i> Memuat data...</div>';
+    document.getElementById('detailTitle').textContent = 'Verifikasi Data Pasien — ' + noRawat;
+    document.getElementById('detailSub').textContent = 'Memuat preview data sebelum kirim...';
+    document.getElementById('detailBody').innerHTML = '<div style="padding:30px;text-align:center;color:var(--text-muted);"><i class="fas fa-spinner fa-spin"></i> Memuat rincian data SIMRS...</div>';
 
     try {
         const res = await fetch('service_api.php?action=patient_detail&no_rawat=' + encodeURIComponent(noRawat));
@@ -448,13 +571,193 @@ async function openDetail(noRawat) {
         if (!data.success) throw new Error(data.message || 'Gagal memuat detail');
 
         const v = data.visit;
+        const pv = data.preview || {};
+        const rd = pv.readiness || { overall: 'ready', error_count: 0, warn_count: 0, checks: [] };
+        const exams = pv.examinations || [];
+        const diags = pv.diagnoses || [];
+        const procs = pv.procedures || [];
+        const gizi = pv.gizi || [];
+        const pharm = pv.pharmacy || [];
+        const labs = pv.lab || [];
+        const rads = pv.radiologi || [];
+
         activeTglReg = v.tgl_registrasi;
         document.getElementById('detailTitle').textContent = `${v.nm_pasien} (${v.no_rawat})`;
         document.getElementById('detailSub').textContent = `RM: ${v.no_rkm_medis} | ${v.status_lanjut} | ${v.png_jawab} | ${v.nm_poli} | ${v.status_bayar}`;
 
+        // 1. Banner Kesiapan Kirim (Pre-Send Quality Check)
+        const bannerCls = rd.overall === 'blocked' ? 'blocked' : (rd.overall === 'ready_with_notes' ? 'notes' : 'ready');
+        const bannerTitle = rd.overall === 'blocked'
+            ? `<span style="color:#991b1b;"><i class="fas fa-times-circle"></i> Perlu Perbaikan (${rd.error_count} kendala wajib${rd.warn_count ? ', ' + rd.warn_count + ' catatan' : ''})</span>`
+            : (rd.overall === 'ready_with_notes'
+                ? `<span style="color:#92400e;"><i class="fas fa-exclamation-triangle"></i> Siap dengan Catatan (${rd.warn_count} catatan verifikasi)</span>`
+                : `<span style="color:#166534;"><i class="fas fa-check-circle"></i> Kualitas Data Baik &amp; Siap Kirim</span>`);
+
+        const checkPills = (rd.checks || []).map(c => {
+            const ic = c.status === 'ok' ? 'fa-check-circle'
+                : (c.status === 'error' ? 'fa-times-circle'
+                : (c.status === 'warn' ? 'fa-exclamation-triangle' : 'fa-minus-circle'));
+            return `<span class="v-pill ${c.status}" title="${esc(c.detail)}"><i class="fas ${ic}"></i> <b>${esc(c.label)}:</b> ${esc(c.detail)}</span>`;
+        }).join('');
+
         const ihsPas = data.ihs_patient ? `<span class="badge badge-green">IHS: ${esc(data.ihs_patient)}</span>` : '<span class="badge badge-gray">Belum di cache</span>';
         const ihsDok = data.ihs_dokter ? `<span class="badge badge-green">IHS: ${esc(data.ihs_dokter)}</span>` : '<span class="badge badge-gray">Belum di cache</span>';
+        const locBadge = v.id_lokasi_satusehat
+            ? `<code style="color:#166534;">${esc(v.id_lokasi_satusehat)}</code>`
+            : '<span class="badge badge-red">Belum di-mapping</span>';
 
+        // 2. Tab Klinis & TTV (Encounter, Diagnosa, Prosedur, TTV & SOAP, Gizi)
+        const diagHtml = diags.length
+            ? `<table class="pm-table" style="border:1px solid var(--border);margin-bottom:10px;">
+                <thead><tr><th style="width:90px;">Kode ICD-10</th><th>Nama Penyakit</th><th style="width:95px;">Prioritas</th><th style="width:80px;">Status</th><th style="width:120px;">SATUSEHAT</th></tr></thead>
+                <tbody>${diags.map(d => `<tr>
+                    <td><code><b>${esc(d.kd_penyakit)}</b></code></td>
+                    <td>${esc(d.nm_penyakit)}</td>
+                    <td>${d.prioritas == 1 ? '<span class="badge badge-blue">Primer (1)</span>' : `<span class="badge badge-gray">Sekunder (${esc(d.prioritas)})</span>`}</td>
+                    <td><span class="badge badge-gray">${esc(d.status)}</span></td>
+                    <td>${d.id_condition ? `<span class="badge badge-green" title="${esc(d.id_condition)}"><i class="fas fa-check"></i> Terkirim</span>` : '<span class="badge badge-amber">Siap Kirim</span>'}</td>
+                </tr>`).join('')}</tbody>
+               </table>`
+            : '<div class="empty-note" style="margin-bottom:10px;">Belum ada diagnosa ICD-10 pada kunjungan ini.</div>';
+
+        const procHtml = procs.length
+            ? `<div class="sec-title"><span><i class="fas fa-procedures" style="color:var(--ss-green);"></i> Prosedur / Tindakan (ICD-9-CM)</span><span class="badge badge-blue">${procs.length} item</span></div>
+               <table class="pm-table" style="border:1px solid var(--border);margin-bottom:10px;">
+                <thead><tr><th style="width:90px;">Kode ICD-9</th><th>Deskripsi Prosedur</th><th style="width:80px;">Prioritas</th><th style="width:80px;">Status</th><th style="width:120px;">SATUSEHAT</th></tr></thead>
+                <tbody>${procs.map(p => `<tr>
+                    <td><code><b>${esc(p.kode)}</b></code></td>
+                    <td>${esc(p.deskripsi_panjang)}</td>
+                    <td>${esc(p.prioritas)}</td>
+                    <td><span class="badge badge-gray">${esc(p.status)}</span></td>
+                    <td>${p.id_procedure ? `<span class="badge badge-green" title="${esc(p.id_procedure)}"><i class="fas fa-check"></i> Terkirim</span>` : '<span class="badge badge-amber">Siap Kirim</span>'}</td>
+                </tr>`).join('')}</tbody>
+               </table>`
+            : '';
+
+        const examsHtml = exams.length
+            ? exams.map(ex => {
+                const ciBadge = ex.id_ci ? '<span class="badge badge-green" title="ClinicalImpression terkirim">CI OK</span>' : (ex.penilaian ? '<span class="badge badge-amber">CI Siap</span>' : '');
+                const cpBadge = ex.id_cp ? '<span class="badge badge-green" title="CarePlan terkirim">CP OK</span>' : (ex.rtl ? '<span class="badge badge-amber">CP Siap</span>' : '');
+                const aiBadge = ex.id_ai ? '<span class="badge badge-green" title="Alergi terkirim">Alergi OK</span>' : '';
+                const issueHtml = (ex.issues && ex.issues.length)
+                    ? `<div class="issue-strip"><i class="fas fa-exclamation-triangle"></i> <b>Perlu dicek:</b> ${ex.issues.map(esc).join(' &bull; ')}</div>`
+                    : '';
+                return `<div class="exam-card">
+                    <div class="exam-card-head">
+                        <div>
+                            <span class="badge ${ex.status === 'Ranap' ? 'badge-purple' : 'badge-blue'}">${esc(ex.status)}</span>
+                            <b>${esc(ex.tgl_perawatan)} ${esc(ex.jam_rawat)}</b>
+                            <span style="color:var(--text-muted);">&bull; Petugas: ${esc(ex.nm_petugas)}</span>
+                        </div>
+                        <div style="display:flex;gap:4px;flex-wrap:wrap;">${ciBadge} ${cpBadge} ${aiBadge}</div>
+                    </div>
+                    <div class="ttv-grid">
+                        <div class="ttv-box"><div class="lbl">Suhu (&deg;C)</div><div class="val">${valOrDash(ex.suhu_tubuh)}</div></div>
+                        <div class="ttv-box"><div class="lbl">Tensi (mmHg)</div><div class="val">${valOrDash(ex.tensi)}</div></div>
+                        <div class="ttv-box"><div class="lbl">Nadi (/mnt)</div><div class="val">${valOrDash(ex.nadi)}</div></div>
+                        <div class="ttv-box"><div class="lbl">Respirasi (/mnt)</div><div class="val">${valOrDash(ex.respirasi)}</div></div>
+                        <div class="ttv-box"><div class="lbl">SpO2 (%)</div><div class="val">${valOrDash(ex.spo2)}</div></div>
+                        <div class="ttv-box"><div class="lbl">GCS</div><div class="val">${valOrDash(ex.gcs)}</div></div>
+                        <div class="ttv-box"><div class="lbl">Kesadaran</div><div class="val">${valOrDash(ex.kesadaran)}</div></div>
+                        <div class="ttv-box"><div class="lbl">TB (cm)</div><div class="val">${valOrDash(ex.tinggi)}</div></div>
+                        <div class="ttv-box"><div class="lbl">BB (kg)</div><div class="val">${valOrDash(ex.berat)}</div></div>
+                        ${ex.status === 'Ralan' ? `<div class="ttv-box"><div class="lbl">Lingkar Perut</div><div class="val">${valOrDash(ex.lingkar_perut)}</div></div>` : ''}
+                    </div>
+                    <div class="soap-grid">
+                        <div class="soap-item"><div class="lbl">Keluhan (Subjektif)</div><div class="txt">${valOrDash(ex.keluhan)}</div></div>
+                        <div class="soap-item"><div class="lbl">Pemeriksaan (Objektif)</div><div class="txt">${valOrDash(ex.pemeriksaan)}</div></div>
+                        <div class="soap-item"><div class="lbl">Penilaian / Asesmen (CI)</div><div class="txt">${valOrDash(ex.penilaian)}</div></div>
+                        <div class="soap-item"><div class="lbl">RTL / Rencana (CarePlan)</div><div class="txt">${valOrDash(ex.rtl)}</div></div>
+                        <div class="soap-item"><div class="lbl">Alergi</div><div class="txt">${valOrDash(ex.alergi)}</div></div>
+                    </div>
+                    ${issueHtml}
+                </div>`;
+            }).join('')
+            : '<div class="empty-note">Belum ada catatan pemeriksaan TTV / SOAP (pemeriksaan_ralan / pemeriksaan_ranap) pada kunjungan ini.</div>';
+
+        const giziHtml = gizi.length
+            ? `<div class="sec-title"><span><i class="fas fa-utensils" style="color:var(--ss-green);"></i> Diet &amp; Asuhan Gizi</span><span class="badge badge-blue">${gizi.length} catatan</span></div>
+               <table class="pm-table" style="border:1px solid var(--border);">
+                <thead><tr><th>Sumber &amp; Tanggal</th><th>Instruksi / Intervensi Gizi</th><th>Petugas</th><th>SATUSEHAT</th></tr></thead>
+                <tbody>${gizi.map(g => `<tr>
+                    <td style="white-space:nowrap;"><span class="badge badge-gray">${esc(g.sumber)}</span><div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${esc(g.tanggal)}</div></td>
+                    <td><div style="white-space:pre-wrap;">${valOrDash(g.isi)}</div>${g.diagnosis ? `<div style="font-size:11px;color:var(--text-muted);margin-top:2px;">Dx Gizi: ${esc(g.diagnosis)}</div>` : ''}</td>
+                    <td>${esc(g.nm_petugas)}</td>
+                    <td style="white-space:nowrap;">
+                        ${g.id_diet ? '<span class="badge badge-green">Diet OK</span>' : '<span class="badge badge-amber">Diet Siap</span>'}
+                        ${g.id_nutritionorder ? '<span class="badge badge-green">NutrOrder OK</span>' : '<span class="badge badge-gray">NutrOrder -</span>'}
+                    </td>
+                </tr>`).join('')}</tbody>
+               </table>`
+            : '';
+
+        // 3. Tab Farmasi (opsional)
+        const unmappedPharm = pharm.filter(i => !i.mapping_ok).length;
+        const pharmHtml = pharm.length
+            ? `<table class="pm-table" style="border:1px solid var(--border);">
+                <thead><tr><th>No. Resep / Tgl</th><th>Obat (SIMRS)</th><th>Jml &amp; Aturan Pakai</th><th>Mapping KFA &amp; Medication</th><th>Status Kirim</th></tr></thead>
+                <tbody>${pharm.map(p => {
+                    const mapCell = p.mapping_ok
+                        ? `<span class="badge badge-green">KFA: ${esc(p.kfa_code)}</span>
+                           <div style="font-size:11px;color:#334155;margin-top:2px;">${esc(p.obat_display)}</div>
+                           ${p.route_display ? `<div style="font-size:10.5px;color:var(--text-muted);">Rute: ${esc(p.route_display)}</div>` : ''}`
+                        : `${p.kfa_code ? `<span class="badge badge-amber">KFA: ${esc(p.kfa_code)}</span>` : '<span class="badge badge-red">Belum Mapping KFA</span>'}
+                           ${!p.id_medication ? '<div style="font-size:11px;color:#b91c1c;margin-top:2px;">Master Medication belum terkirim</div>' : ''}`;
+                    return `<tr>
+                        <td style="white-space:nowrap;"><code>${esc(p.no_resep)}</code><div style="font-size:11px;color:var(--text-muted);">${esc(p.tgl_peresepan)} ${esc(p.jam_peresepan)}</div><span class="badge badge-gray">${esc(p.jenis)}</span></td>
+                        <td><b>${esc(p.nama_brng)}</b><div style="font-size:11px;color:var(--text-muted);">Kode: ${esc(p.kode_brng)}${p.nama_racik ? ' &bull; Racikan: ' + esc(p.nama_racik) : ''}</div></td>
+                        <td><b>${esc(p.jml)}</b><div style="font-size:11.5px;color:#334155;">${valOrDash(p.aturan_pakai)}</div></td>
+                        <td>${mapCell}</td>
+                        <td style="white-space:nowrap;">
+                            ${p.id_medicationrequest ? '<span class="badge badge-green">Req OK</span>' : (p.mapping_ok ? '<span class="badge badge-amber">Req Siap</span>' : '<span class="badge badge-red">Tertahan</span>')}
+                            ${p.id_medicationstatement ? ' <span class="badge badge-green">Stmt OK</span>' : ''}
+                        </td>
+                    </tr>`;
+                }).join('')}</tbody>
+               </table>`
+            : '<div class="empty-note"><i class="fas fa-pills"></i> Pasien ini tidak memiliki resep obat pada kunjungan ini (opsional &mdash; tidak menghalangi pengiriman kunjungan).</div>';
+
+        // 4. Tab Lab & Radiologi (opsional)
+        const unmappedLabRad = labs.filter(i => !i.mapping_ok).length + rads.filter(i => !i.mapping_ok).length;
+        let labRadHtml = '';
+        if (labs.length === 0 && rads.length === 0) {
+            labRadHtml = '<div class="empty-note"><i class="fas fa-flask"></i> Pasien ini tidak memiliki permintaan laboratorium maupun radiologi pada kunjungan ini (opsional &mdash; tidak menghalangi pengiriman kunjungan).</div>';
+        } else {
+            if (labs.length > 0) {
+                labRadHtml += `<div class="sec-title"><span><i class="fas fa-vials" style="color:var(--ss-green);"></i> Pemeriksaan Laboratorium (PK / MB)</span><span class="badge badge-blue">${labs.length} parameter</span></div>
+                <table class="pm-table" style="border:1px solid var(--border);margin-bottom:14px;">
+                    <thead><tr><th>No. Order</th><th>Pemeriksaan</th><th>Hasil &amp; Rujukan</th><th>Mapping LOINC</th><th>Status Kirim</th></tr></thead>
+                    <tbody>${labs.map(l => `<tr>
+                        <td style="white-space:nowrap;"><code>${esc(l.noorder)}</code><div><span class="badge badge-gray">${esc(l.jenis)}</span></div><div style="font-size:10.5px;color:var(--text-muted);">${esc(l.tgl_permintaan)}</div></td>
+                        <td><b>${esc(l.pemeriksaan)}</b>${l.diagnosa_klinis ? `<div style="font-size:11px;color:var(--text-muted);">Klinis: ${esc(l.diagnosa_klinis)}</div>` : ''}</td>
+                        <td>${l.nilai !== '' ? `<b>${esc(l.nilai)}</b> ${esc(l.satuan || '')}` : '<span class="badge badge-gray">Belum ada hasil</span>'}${l.nilai_rujukan ? `<div style="font-size:10.5px;color:var(--text-muted);">Rujukan: ${esc(l.nilai_rujukan)}</div>` : ''}</td>
+                        <td>${l.mapping_ok ? `<span class="badge badge-green">${esc(l.loinc_code)}</span><div style="font-size:11px;color:#334155;margin-top:2px;">${esc(l.loinc_display)}</div>` : '<span class="badge badge-red">Belum Mapping LOINC</span>'}</td>
+                        <td style="white-space:nowrap;">
+                            ${l.id_servicerequest ? '<span class="badge badge-green">SR OK</span>' : (l.mapping_ok ? '<span class="badge badge-amber">SR Siap</span>' : '<span class="badge badge-red">Tertahan</span>')}
+                            ${l.id_observation ? ' <span class="badge badge-green">Obs OK</span>' : ''}
+                        </td>
+                    </tr>`).join('')}</tbody>
+                </table>`;
+            }
+            if (rads.length > 0) {
+                labRadHtml += `<div class="sec-title"><span><i class="fas fa-x-ray" style="color:var(--ss-green);"></i> Pemeriksaan Radiologi</span><span class="badge badge-blue">${rads.length} pemeriksaan</span></div>
+                <table class="pm-table" style="border:1px solid var(--border);">
+                    <thead><tr><th>No. Order</th><th>Pemeriksaan</th><th>Hasil Bacaan</th><th>Mapping LOINC</th><th>Status Kirim</th></tr></thead>
+                    <tbody>${rads.map(r => `<tr>
+                        <td style="white-space:nowrap;"><code>${esc(r.noorder)}</code><div style="font-size:10.5px;color:var(--text-muted);">${esc(r.tgl_permintaan)}</div></td>
+                        <td><b>${esc(r.nm_perawatan)}</b>${r.diagnosa_klinis ? `<div style="font-size:11px;color:var(--text-muted);">Klinis: ${esc(r.diagnosa_klinis)}</div>` : ''}</td>
+                        <td style="max-width:300px;"><div style="white-space:pre-wrap;font-size:11.5px;max-height:110px;overflow-y:auto;">${r.hasil ? esc(r.hasil) : '<span class="badge badge-gray">Belum ada bacaan</span>'}</div></td>
+                        <td>${r.mapping_ok ? `<span class="badge badge-green">${esc(r.loinc_code)}</span><div style="font-size:11px;color:#334155;margin-top:2px;">${esc(r.loinc_display)}</div>` : '<span class="badge badge-red">Belum Mapping LOINC</span>'}</td>
+                        <td style="white-space:nowrap;">
+                            ${r.id_servicerequest ? '<span class="badge badge-green">SR OK</span>' : (r.mapping_ok ? '<span class="badge badge-amber">SR Siap</span>' : '<span class="badge badge-red">Tertahan</span>')}
+                            ${r.id_diagnosticreport ? ' <span class="badge badge-green">DR OK</span>' : ''}
+                        </td>
+                    </tr>`).join('')}</tbody>
+                </table>`;
+            }
+        }
+
+        // 5. Tab Status Resource & Log Error (tampilan asli tetap lengkap)
         const resCards = data.resources.map(r => {
             const hasSrc = typeof r.src !== 'undefined';
             const badge = r.sent > 0
@@ -487,18 +790,71 @@ async function openDetail(noRawat) {
                     </tr>`;
                 }).join('')}</tbody>
                </table>`
-            : '<div style="padding:14px;background:#f8fafc;border-radius:8px;color:var(--text-muted);font-size:12.5px;">Belum ada riwayat log pengiriman untuk No. Rawat ini di database monitoring lokal.</div>';
+            : '<div class="empty-note">Belum ada riwayat log pengiriman untuk No. Rawat ini di database monitoring lokal.</div>';
+
+        const pharmBadge = pharm.length === 0
+            ? '<span class="badge badge-gray">0</span>'
+            : (unmappedPharm > 0 ? `<span class="badge badge-amber">${pharm.length} (!${unmappedPharm})</span>` : `<span class="badge badge-green">${pharm.length}</span>`);
+        const labRadCount = labs.length + rads.length;
+        const labRadBadge = labRadCount === 0
+            ? '<span class="badge badge-gray">0</span>'
+            : (unmappedLabRad > 0 ? `<span class="badge badge-amber">${labRadCount} (!${unmappedLabRad})</span>` : `<span class="badge badge-green">${labRadCount}</span>`);
 
         document.getElementById('detailBody').innerHTML = `
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;background:#f8fafc;padding:12px 14px;border-radius:8px;border:1px solid var(--border);margin-bottom:14px;font-size:12.5px;">
-                <div><b>NIK Pasien:</b> <code>${esc(v.no_ktp || '-')}</code> ${ihsPas}</div>
-                <div><b>Dokter:</b> ${esc(v.nm_dokter)} (NIK: <code>${esc(v.ktp_dokter || '-')}</code>) ${ihsDok}</div>
-                <div><b>ID Encounter:</b> ${v.id_encounter ? `<code style="color:#166534;">${esc(v.id_encounter)}</code>` : '<span class="badge badge-red">Belum Terkirim</span>'}</div>
+            <div class="verif-banner ${bannerCls}">
+                <div class="verif-head">
+                    <div>${bannerTitle}</div>
+                    <div style="font-size:12px;font-weight:500;color:#475569;">
+                        ID Encounter: ${v.id_encounter ? `<code style="color:#166534;">${esc(v.id_encounter)}</code>` : '<span class="badge badge-amber">Belum Terkirim</span>'}
+                    </div>
+                </div>
+                <div class="verif-checks">${checkPills}</div>
             </div>
-            <div style="font-weight:700;margin-bottom:4px;">Status Resource di Database SIMRS</div>
-            <div class="res-grid">${resCards}</div>
-            <div style="font-weight:700;margin-bottom:8px;">Riwayat Log &amp; Error Pasien Ini (${data.logs.length})</div>
-            ${logsHtml}
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px;background:#f8fafc;padding:10px 13px;border-radius:8px;border:1px solid var(--border);margin-bottom:14px;font-size:12px;">
+                <div><b>NIK Pasien:</b> <code>${esc(v.no_ktp || '-')}</code> ${ihsPas}</div>
+                <div><b>Dokter:</b> ${esc(v.nm_dokter)} (<code>${esc(v.ktp_dokter || '-')}</code>) ${ihsDok}</div>
+                <div><b>Lokasi Poli/Kamar:</b> ${esc(v.nm_poli)} &rarr; ${locBadge}</div>
+            </div>
+
+            <div class="dm-tabs">
+                <button type="button" class="dm-tab active" data-dtab="klinis" onclick="switchDetailTab('klinis')">
+                    <i class="fas fa-stethoscope"></i> Klinis &amp; TTV <span class="badge badge-blue">${exams.length + diags.length + procs.length}</span>
+                </button>
+                <button type="button" class="dm-tab" data-dtab="farmasi" onclick="switchDetailTab('farmasi')">
+                    <i class="fas fa-pills"></i> Farmasi ${pharmBadge}
+                </button>
+                <button type="button" class="dm-tab" data-dtab="labrad" onclick="switchDetailTab('labrad')">
+                    <i class="fas fa-flask"></i> Lab &amp; Radiologi ${labRadBadge}
+                </button>
+                <button type="button" class="dm-tab" data-dtab="reslog" onclick="switchDetailTab('reslog')">
+                    <i class="fas fa-clipboard-list"></i> Resource &amp; Log <span class="badge badge-gray">${data.logs.length}</span>
+                </button>
+            </div>
+
+            <div id="dm-pane-klinis" class="dm-pane active">
+                <div class="sec-title"><span><i class="fas fa-diagnoses" style="color:var(--ss-green);"></i> Diagnosa (ICD-10)</span><span class="badge ${diags.length ? 'badge-blue' : 'badge-amber'}">${diags.length} diagnosa</span></div>
+                ${diagHtml}
+                ${procHtml}
+                <div class="sec-title"><span><i class="fas fa-heartbeat" style="color:var(--ss-green);"></i> Pemeriksaan TTV &amp; SOAP</span><span class="badge ${exams.length ? 'badge-blue' : 'badge-amber'}">${exams.length} pemeriksaan</span></div>
+                ${examsHtml}
+                ${giziHtml}
+            </div>
+
+            <div id="dm-pane-farmasi" class="dm-pane">
+                ${pharmHtml}
+            </div>
+
+            <div id="dm-pane-labrad" class="dm-pane">
+                ${labRadHtml}
+            </div>
+
+            <div id="dm-pane-reslog" class="dm-pane">
+                <div class="sec-title">Status Resource di Database SIMRS</div>
+                <div class="res-grid">${resCards}</div>
+                <div class="sec-title">Riwayat Log &amp; Error Pasien Ini (${data.logs.length})</div>
+                ${logsHtml}
+            </div>
         `;
     } catch (e) {
         document.getElementById('detailBody').innerHTML = `<div style="color:#dc2626;padding:20px;">Error: ${esc(e.message)}</div>`;
@@ -571,8 +927,11 @@ async function syncFiltered() {
     const tgl2 = document.getElementById('fTgl2').value;
     const kdPj = document.getElementById('fKdPj').value;
     const stLanjut = document.getElementById('fStatusLanjut').value;
+    const selPoli = document.getElementById('fKdPoli');
+    const kdPoli = stLanjut === 'Ralan' ? selPoli.value : '';
+    const poliLabel = kdPoli ? `, Poli=${selPoli.options[selPoli.selectedIndex]?.textContent || kdPoli}` : '';
 
-    const filterLabel = `Tgl ${tgl1} s.d. ${tgl2}, Penjab=${kdPj || 'Semua'}, Status=${stLanjut || 'Semua'}`;
+    const filterLabel = `Tgl ${tgl1} s.d. ${tgl2}, Penjab=${kdPj || 'Semua'}, Status=${stLanjut || 'Semua'}${poliLabel}`;
     if (!confirm(`Kirim data ke SatuSehat untuk filter:\n${filterLabel}\nLanjutkan?`)) return;
 
     busy = true;
@@ -586,6 +945,7 @@ async function syncFiltered() {
     fd.append('tgl2', tgl2);
     fd.append('kd_pj', kdPj);
     fd.append('status_lanjut', stLanjut);
+    if (kdPoli) fd.append('kd_poli', kdPoli);
 
     try {
         const res = await fetch('service_api.php', { method: 'POST', body: fd });
@@ -605,7 +965,10 @@ async function syncFiltered() {
     }
 }
 
-loadPenjab().then(() => loadPatients(1));
+Promise.all([loadPenjab(), loadPoli()]).then(() => {
+    togglePoliField();
+    loadPatients(1);
+});
 </script>
 
 <?php include 'layout/footer.php'; ?>

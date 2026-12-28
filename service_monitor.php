@@ -265,10 +265,13 @@ input:checked + .slider:before { transform: translateX(16px); }
         <select id="selKdPj" class="mon-select" title="Filter Jenis Bayar (Penjab)" onchange="onFilterInputChange()">
             <option value="">Semua Penjab</option>
         </select>
-        <select id="selStatusLanjut" class="mon-select" title="Filter Status Pasien" onchange="onFilterInputChange()">
+        <select id="selStatusLanjut" class="mon-select" title="Filter Status Pasien" onchange="onStatusLanjutChange()">
             <option value="">Ralan &amp; Ranap</option>
             <option value="Ralan">Ralan Saja</option>
             <option value="Ranap">Ranap Saja</option>
+        </select>
+        <select id="selKdPoli" class="mon-select" style="display:none;" title="Filter Poliklinik (Rawat Jalan)" onchange="onFilterInputChange()">
+            <option value="">Semua Poliklinik</option>
         </select>
         <button class="mon-btn mon-btn-primary" id="btnTampilkan" onclick="applyFilters()" title="Tampilkan data &amp; terapkan filter tanggal, penjab, dan status pasien">
             <i class="fas fa-filter"></i> Tampilkan
@@ -485,8 +488,23 @@ let activeFilters = {
     tgl1: SERVER_TODAY,
     tgl2: SERVER_TODAY,
     kd_pj: '',
-    status_lanjut: ''
+    status_lanjut: '',
+    kd_poli: ''
 };
+
+function togglePoliSelect() {
+    const isRalan = document.getElementById('selStatusLanjut').value === 'Ralan';
+    const selPoli = document.getElementById('selKdPoli');
+    selPoli.style.display = isRalan ? 'inline-block' : 'none';
+    if (!isRalan) {
+        selPoli.value = '';
+    }
+}
+
+function onStatusLanjutChange() {
+    togglePoliSelect();
+    onFilterInputChange();
+}
 
 function getFormFilters() {
     let tgl1 = document.getElementById('tgl1').value || SERVER_TODAY;
@@ -496,11 +514,14 @@ function getFormFilters() {
         document.getElementById('tgl1').value = tgl1;
         document.getElementById('tgl2').value = tgl2;
     }
+    const status_lanjut = document.getElementById('selStatusLanjut').value || '';
+    const kd_poli = status_lanjut === 'Ralan' ? (document.getElementById('selKdPoli').value || '') : '';
     return {
         tgl1,
         tgl2,
         kd_pj: document.getElementById('selKdPj').value || '',
-        status_lanjut: document.getElementById('selStatusLanjut').value || ''
+        status_lanjut,
+        kd_poli
     };
 }
 
@@ -510,7 +531,8 @@ function onFilterInputChange() {
         cur.tgl1 !== activeFilters.tgl1 ||
         cur.tgl2 !== activeFilters.tgl2 ||
         cur.kd_pj !== activeFilters.kd_pj ||
-        cur.status_lanjut !== activeFilters.status_lanjut
+        cur.status_lanjut !== activeFilters.status_lanjut ||
+        cur.kd_poli !== activeFilters.kd_poli
     );
     document.getElementById('activeFilterBar').classList.toggle('dirty', dirty);
     document.getElementById('lblFilterDirty').style.display = dirty ? 'block' : 'none';
@@ -550,6 +572,24 @@ async function loadPenjabOptions(selectedVal = '') {
             opt.value = p.kd_pj;
             opt.textContent = `${p.png_jawab} (${p.kd_pj})`;
             if (p.kd_pj === cur) opt.selected = true;
+            sel.appendChild(opt);
+        });
+    } catch (e) {}
+}
+
+async function loadPoliOptions(selectedVal = '') {
+    try {
+        const res = await fetch('service_api.php?action=poli_list');
+        const data = await res.json();
+        if (!data.success) return;
+        const sel = document.getElementById('selKdPoli');
+        const cur = selectedVal || sel.value;
+        sel.innerHTML = '<option value="">Semua Poliklinik</option>';
+        data.poli.forEach(p => {
+            const opt = document.createElement('option');
+            opt.value = p.kd_poli;
+            opt.textContent = `${p.nm_poli} (${p.kd_poli})`;
+            if (p.kd_poli === cur) opt.selected = true;
             sel.appendChild(opt);
         });
     } catch (e) {}
@@ -621,7 +661,8 @@ async function loadOverview() {
             tgl1: activeFilters.tgl1,
             tgl2: activeFilters.tgl2,
             kd_pj: activeFilters.kd_pj,
-            status_lanjut: activeFilters.status_lanjut
+            status_lanjut: activeFilters.status_lanjut,
+            kd_poli: activeFilters.kd_poli
         });
         const res = await fetch('service_api.php?' + qs.toString());
         const data = await res.json();
@@ -647,7 +688,11 @@ async function loadOverview() {
             ? (selPj.options[selPj.selectedIndex]?.textContent || f.kd_pj)
             : 'Semua';
         const stText = f.status_lanjut || 'Ralan & Ranap';
-        document.getElementById('lblActiveFilters').innerHTML = `Penjab: <b>${esc(pjText)}</b> &bull; Status: <b>${esc(stText)}</b>`;
+        const selPoli = document.getElementById('selKdPoli');
+        const poliText = (f.status_lanjut === 'Ralan' && f.kd_poli)
+            ? ` &bull; Poli: <b>${esc(selPoli.options[selPoli.selectedIndex]?.textContent || f.kd_poli)}</b>`
+            : '';
+        document.getElementById('lblActiveFilters').innerHTML = `Penjab: <b>${esc(pjText)}</b> &bull; Status: <b>${esc(stText)}</b>${poliText}`;
         const vsEl = document.getElementById('lblVisitStats');
         if (data.visit_stats) {
             const v = data.visit_stats;
@@ -677,7 +722,9 @@ async function loadOverview() {
             if (df.kd_pj) {
                 activeFilters.kd_pj = df.kd_pj;
             }
+            togglePoliSelect();
             loadPenjabOptions(df.kd_pj || '');
+            loadPoliOptions('');
         }
 
         allModules = data.modules;
@@ -785,9 +832,12 @@ async function runSync(mode, moduleKey = '') {
     const tgl2 = cur.tgl2;
     const kdPj = cur.kd_pj;
     const stLanjut = cur.status_lanjut;
+    const kdPoli = cur.kd_poli;
 
     const label = mode === 'module' ? `modul "${moduleKey}"` : `mode "${mode}"`;
-    const flt = `Penjab=${kdPj || 'Semua'}, Status=${stLanjut || 'Semua'}`;
+    const selPoli = document.getElementById('selKdPoli');
+    const poliStr = kdPoli ? `, Poli=${selPoli.options[selPoli.selectedIndex]?.textContent || kdPoli}` : '';
+    const flt = `Penjab=${kdPj || 'Semua'}, Status=${stLanjut || 'Semua'}${poliStr}`;
     if (!confirm(`Kirim data ke SatuSehat untuk ${label} tanggal ${tgl1} s.d. ${tgl2} (${flt})?`)) {
         return;
     }
@@ -806,6 +856,7 @@ async function runSync(mode, moduleKey = '') {
     fd.append('tgl2', tgl2);
     fd.append('kd_pj', kdPj);
     fd.append('status_lanjut', stLanjut);
+    if (kdPoli) fd.append('kd_poli', kdPoli);
 
     try {
         const res = await fetch('service_api.php', { method: 'POST', body: fd });

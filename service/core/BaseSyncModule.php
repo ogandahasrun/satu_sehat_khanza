@@ -12,7 +12,7 @@ abstract class BaseSyncModule
     protected string $currentModuleKey = '';
     protected bool $dryRun = false;
     protected int $maxRecords = 0;
-    protected array $filters = ['kd_pj' => '', 'status_lanjut' => '', 'no_rawat' => ''];
+    protected array $filters = ['kd_pj' => '', 'status_lanjut' => '', 'kd_poli' => '', 'no_rawat' => ''];
     protected string $currentNoRawat = '';
 
     protected array $stats = [
@@ -40,6 +40,7 @@ abstract class BaseSyncModule
         $this->filters = [
             'kd_pj'         => trim((string)($filters['kd_pj'] ?? '')),
             'status_lanjut' => trim((string)($filters['status_lanjut'] ?? '')),
+            'kd_poli'       => trim((string)($filters['kd_poli'] ?? '')),
             'no_rawat'      => trim((string)($filters['no_rawat'] ?? '')),
         ];
         $this->currentNoRawat = '';
@@ -77,6 +78,22 @@ abstract class BaseSyncModule
             $extra .= ' AND reg_periksa.status_lanjut = ?';
             $types .= 's';
             $params[] = $st;
+        }
+        $kdPoli = $this->filters['kd_poli'] ?? '';
+        if ($kdPoli !== '') {
+            $poliCodes = array_values(array_filter(array_map('trim', explode(',', $kdPoli)), fn($v) => $v !== ''));
+            if (count($poliCodes) === 1) {
+                $extra .= ' AND reg_periksa.kd_poli = ?';
+                $types .= 's';
+                $params[] = $poliCodes[0];
+            } elseif (count($poliCodes) > 1) {
+                $ph = implode(',', array_fill(0, count($poliCodes), '?'));
+                $extra .= " AND reg_periksa.kd_poli IN ({$ph})";
+                $types .= str_repeat('s', count($poliCodes));
+                foreach ($poliCodes as $pc) {
+                    $params[] = $pc;
+                }
+            }
         }
         $nr = $this->filters['no_rawat'] ?? '';
         if ($nr !== '') {
