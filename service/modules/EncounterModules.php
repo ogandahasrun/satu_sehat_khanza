@@ -91,8 +91,8 @@ class EncounterModules extends BaseSyncModule
     }
 
     /**
-     * Modul 1: encounter (Tiap 4 jam)
-     * - Kunjungan Sudah Bayar tanpa id_encounter -> POST /Encounter (arrived)
+     * Modul 1: encounter (Tiap 5 menit di mode fast & ikut di mode full)
+     * - Semua kunjungan non-Batal tanpa id_encounter -> POST /Encounter (arrived), TANPA menunggu Sudah Bayar
      * - Kunjungan Sudah Bayar yang sudah punya id_encounter & belum di-mark finished -> PUT /Encounter/{id} (finished)
      * - Mendukung lokasi dari satu_sehat_mapping_lokasi_ralan dengan fallback ke satu_sehat_mapping_lokasi_ranap (via kamar_inap)
      */
@@ -114,6 +114,7 @@ class EncounterModules extends BaseSyncModule
                            ''
                        ) AS id_lokasi_satusehat,
                        reg_periksa.status_lanjut,
+                       reg_periksa.status_bayar,
                        CONCAT(reg_periksa.tgl_registrasi, 'T', reg_periksa.jam_reg, '+07:00') AS pulang,
                        IFNULL(satu_sehat_encounter.id_encounter, '') AS id_encounter
                 FROM reg_periksa
@@ -122,7 +123,7 @@ class EncounterModules extends BaseSyncModule
                 LEFT JOIN poliklinik ON reg_periksa.kd_poli = poliklinik.kd_poli
                 LEFT JOIN satu_sehat_mapping_lokasi_ralan ml ON ml.kd_poli = reg_periksa.kd_poli
                 LEFT JOIN satu_sehat_encounter ON satu_sehat_encounter.no_rawat = reg_periksa.no_rawat
-                WHERE reg_periksa.status_bayar = 'Sudah Bayar'
+                WHERE reg_periksa.stts <> 'Batal'
                   AND (
                       NULLIF(ml.id_lokasi_satusehat, '') IS NOT NULL
                       OR EXISTS (
@@ -142,9 +143,12 @@ class EncounterModules extends BaseSyncModule
             $noRawat = $row['no_rawat'];
             $this->currentNoRawat = (string)$noRawat;
             $existingId = trim((string)$row['id_encounter']);
+            $sudahBayar = (trim((string)($row['status_bayar'] ?? '')) === 'Sudah Bayar');
 
-            // Skip jika sudah pernah di-PUT finished
-            if ($existingId !== '' && $this->store->isEncounterFinished($noRawat)) {
+            // Jika sudah punya id_encounter:
+            // - Skip jika belum close billing (tunggu Sudah Bayar untuk PUT finished)
+            // - Skip jika sudah pernah di-PUT finished
+            if ($existingId !== '' && (!$sudahBayar || $this->store->isEncounterFinished($noRawat))) {
                 continue;
             }
 

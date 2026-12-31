@@ -35,11 +35,16 @@ class ServiceRunner
     public static function getModuleRegistry(): array
     {
         return [
-            // Fast 4-minute group (Radiologi cepat)
+            // Fast 5-minute group (Encounter otomatis + Radiologi cepat)
+            'encounter' => [
+                'name' => 'Encounter Kunjungan', 'category' => 'Encounter', 'fhir' => 'Encounter',
+                'schedule' => 'fast', 'class' => EncounterModules::class, 'method' => 'runEncounter', 'args' => [],
+                'desc' => 'Semua kunjungan non-Batal: POST arrived (tanpa tunggu bayar) & PUT finished (saat Sudah Bayar)',
+            ],
             'encounter2' => [
                 'name' => 'Encounter Radiologi', 'category' => 'Encounter', 'fhir' => 'Encounter',
                 'schedule' => 'fast', 'class' => EncounterModules::class, 'method' => 'runEncounterRadiologi', 'args' => [],
-                'desc' => 'Encounter pasien dengan permintaan radiologi (tanpa filter Sudah Bayar)',
+                'desc' => 'Cadangan Encounter pasien permintaan radiologi (tanpa filter Sudah Bayar)',
             ],
             'servicerequestradiologi' => [
                 'name' => 'ServiceRequest Radiologi', 'category' => 'Radiologi', 'fhir' => 'ServiceRequest',
@@ -47,16 +52,11 @@ class ServiceRunner
                 'desc' => 'Permintaan pemeriksaan radiologi (ACSN)',
             ],
 
-            // Full 4-hour group (26 modul berurutan sesuai dependensi FHIR)
+            // Full 4-hour group (modul lengkap berurutan sesuai dependensi FHIR)
             'medication' => [
                 'name' => 'Medication (Master Obat)', 'category' => 'Farmasi', 'fhir' => 'Medication',
                 'schedule' => 'full', 'class' => PharmacyModules::class, 'method' => 'runMedication', 'args' => [],
                 'desc' => 'Master obat KFA (POST baru + opsional PUT)',
-            ],
-            'encounter' => [
-                'name' => 'Encounter Kunjungan', 'category' => 'Encounter', 'fhir' => 'Encounter',
-                'schedule' => 'full', 'class' => EncounterModules::class, 'method' => 'runEncounter', 'args' => [],
-                'desc' => 'Kunjungan Sudah Bayar (POST arrived & PUT finished)',
             ],
             'observationTTV' => [
                 'name' => 'Observation TTV (10 Tanda Vital)', 'category' => 'Klinis', 'fhir' => 'Observation',
@@ -242,7 +242,7 @@ class ServiceRunner
             }
         } elseif ($mode === 'full') {
             foreach ($this->registry as $k => $meta) {
-                if ($meta['schedule'] === 'full' && $this->store->isModuleEnabled($k)) {
+                if (($meta['schedule'] === 'full' || $k === 'encounter') && $this->store->isModuleEnabled($k)) {
                     $moduleKeys[] = $k;
                 }
             }

@@ -282,7 +282,7 @@ input:checked + .slider:before { transform: translateX(16px); }
     </div>
     <div class="mon-toolbar-group">
         <button class="mon-btn mon-btn-blue" id="btnRunFast" onclick="runSync('fast')">
-            <i class="fas fa-bolt"></i> Jalankan Cepat (2 Modul)
+            <i class="fas fa-bolt"></i> Jalankan Cepat (3 Modul)
         </button>
         <button class="mon-btn mon-btn-primary" id="btnRunAll" onclick="runSync('all')">
             <i class="fas fa-play"></i> <span id="lblRunAll">Jalankan Semua (30 Modul)</span>
@@ -432,11 +432,12 @@ input:checked + .slider:before { transform: translateX(16px); }
 <!-- Tab 3: Riwayat Eksekusi & Jadwal -->
 <div id="tab-runs" class="tab-pane">
     <div class="guide-box">
-        <strong><i class="fas fa-terminal"></i> Pengaturan Pengiriman Otomatis (Windows Task Scheduler)</strong><br>
-        Jalankan <code>C:\xampp\htdocs\satusehat\service\setup_task_scheduler.bat</code> dengan <b>Run as Administrator</b> untuk mengaktifkan dua jadwal otomatis (pengganti <code>KhanzaHMSServiceSatuSehat.jar</code>):
+        <strong><i class="fas fa-terminal"></i> Pengaturan Pengiriman Otomatis (Windows Task Scheduler &amp; Ubuntu systemd)</strong><br>
+        <b>Windows:</b> Jalankan <code>service\setup_task_scheduler.bat</code> dengan <b>Run as Administrator</b>.<br>
+        <b>Ubuntu / Linux (<code>systemctl</code>):</b> Jalankan <code>sudo bash service/setup_systemd_ubuntu.sh</code> untuk otomatis membuat &amp; mengaktifkan timer <code>satusehat-fast.timer</code> (5 menit) dan <code>satusehat-full.timer</code> (4 jam) sebagai user <code>www-data</code>.
         <ul style="margin:6px 0 6px 20px;">
-            <li><b>Setiap 4 Menit</b> (<code>--mode=fast</code>): Encounter Radiologi + ServiceRequest Radiologi</li>
-            <li><b>Setiap 4 Jam</b> (<code>--mode=full</code>): Seluruh 26 modul SatuSehat berurutan (Master Obat, Encounter, 10 TTV, Vaksin, Prosedur, Diagnosa, ClinicalImpression, Diet, Farmasi, Radiologi, Lab PK/MB, CarePlan, Telaah Resep, Alergi, Orthanc DICOM Router)</li>
+            <li><b>Setiap 5 Menit</b> (<code>--mode=fast</code>): <b>Encounter Kunjungan</b> (POST <code>arrived</code> tanpa tunggu billing &amp; PUT <code>finished</code> saat Sudah Bayar) + Encounter Radiologi + ServiceRequest Radiologi</li>
+            <li><b>Setiap 4 Jam</b> (<code>--mode=full</code>): Seluruh modul SatuSehat berurutan (Encounter, Master Obat, 10 TTV, Vaksin, Prosedur, Diagnosa, EpisodeOfCare, ClinicalImpression, Diet, NutritionOrder, Farmasi, Radiologi, Lab PK/MB, CarePlan, Telaah Resep, Alergi, Orthanc DICOM Router)</li>
         </ul>
         <span style="color:var(--text-muted);font-size:12px;">Catatan: Pengaturan Orthanc &amp; batas batch ada di <code>service/config.php</code>. File mapping alergi ada di <code>service/cache/alergisatusehat.json</code>.</span>
     </div>
@@ -760,7 +761,7 @@ function renderModules() {
     tbody.innerHTML = list.map(m => {
         const lr = m.last_run;
         const schedBadge = m.schedule === 'fast'
-            ? '<span class="badge badge-blue"><i class="fas fa-bolt"></i> 4 Menit</span>'
+            ? '<span class="badge badge-blue"><i class="fas fa-bolt"></i> 5 Menit</span>'
             : '<span class="badge badge-gray"><i class="fas fa-clock"></i> 4 Jam</span>';
         const lastStatus = lr ? statusBadge(lr.status) : '<span class="badge badge-gray">Belum Pernah</span>';
         const lrRange = (lr && lr.tgl1)
