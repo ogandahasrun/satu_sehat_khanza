@@ -432,12 +432,12 @@ input:checked + .slider:before { transform: translateX(16px); }
 <!-- Tab 3: Riwayat Eksekusi & Jadwal -->
 <div id="tab-runs" class="tab-pane">
     <div class="guide-box">
-        <strong><i class="fas fa-terminal"></i> Pengaturan Pengiriman Otomatis (Windows Task Scheduler &amp; Ubuntu systemd)</strong><br>
-        <b>Windows:</b> Jalankan <code>service\setup_task_scheduler.bat</code> dengan <b>Run as Administrator</b>.<br>
-        <b>Ubuntu / Linux (<code>systemctl</code>):</b> Jalankan <code>sudo bash service/setup_systemd_ubuntu.sh</code> untuk otomatis membuat &amp; mengaktifkan timer <code>satusehat-fast.timer</code> (5 menit) dan <code>satusehat-full.timer</code> (4 jam) sebagai user <code>www-data</code>.
+        <strong><i class="fas fa-terminal"></i> Pengaturan Pengiriman Otomatis (Terpisah: Encounter vs Full)</strong><br>
+        <b>Ubuntu / LAMPP (<code>systemctl</code>):</b> Jalankan <code>sudo bash service/setup_systemd_ubuntu.sh</code><br>
+        <b>Windows (Task Scheduler):</b> Jalankan <code>service\setup_task_scheduler.bat</code> dengan <b>Run as Administrator</b>.
         <ul style="margin:6px 0 6px 20px;">
-            <li><b>Setiap 5 Menit</b> (<code>--mode=fast</code>): <b>Encounter Kunjungan</b> (POST <code>arrived</code> tanpa tunggu billing &amp; PUT <code>finished</code> saat Sudah Bayar) + Encounter Radiologi + ServiceRequest Radiologi</li>
-            <li><b>Setiap 4 Jam</b> (<code>--mode=full</code>): Seluruh modul SatuSehat berurutan (Encounter, Master Obat, 10 TTV, Vaksin, Prosedur, Diagnosa, EpisodeOfCare, ClinicalImpression, Diet, NutritionOrder, Farmasi, Radiologi, Lab PK/MB, CarePlan, Telaah Resep, Alergi, Orthanc DICOM Router)</li>
+            <li><b>Auto Encounter — Setiap 5 Menit</b> (<code>satusehat-encounter.timer</code> / <code>--mode=module --module=encounter</code>): <b>AKTIF otomatis</b>. Hanya mengirim <b>Encounter</b> (POST <code>arrived</code> tanpa tunggu billing &amp; PUT <code>finished</code> saat Sudah Bayar).</li>
+            <li><b>Auto Full — Setiap 4 Jam</b> (<code>satusehat-full.timer</code> / <code>--mode=full</code>): <b>Terpisah &amp; NONAKTIF default</b> agar data klinis/penunjang lain bisa diverifikasi manual terlebih dahulu. Aktifkan kapan saja dengan <code>sudo systemctl enable --now satusehat-full.timer</code> (atau jalankan skrip dengan <code>--with-full</code>).</li>
         </ul>
         <span style="color:var(--text-muted);font-size:12px;">Catatan: Pengaturan Orthanc &amp; batas batch ada di <code>service/config.php</code>. File mapping alergi ada di <code>service/cache/alergisatusehat.json</code>.</span>
     </div>
