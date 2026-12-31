@@ -31,6 +31,11 @@ if (!isset($current_page)) {
                 <i class="fas fa-sitemap"></i> Mapping Organisasi
             </a>
         </li>
+        <li>
+            <a href="satu_sehat_medication.php" class="<?php echo ($current_page == 'medication') ? 'active' : ''; ?>">
+                <i class="fas fa-pills"></i> Master Medication (Obat)
+            </a>
+        </li>
         <li class="menu-header">Integrasi Module</li>
         <li>
             <a href="satu_sehat_kirim_encounter.php" class="<?php echo ($current_page == 'encounter') ? 'active' : ''; ?>">

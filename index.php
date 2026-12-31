@@ -95,6 +95,15 @@ include 'layout/header.php';
             </div>
         </div>
     </a>
+    <a href="satu_sehat_medication.php" style="text-decoration: none; color: inherit;">
+        <div class="card stat-card success">
+            <div class="card-icon"><i class="fas fa-pills"></i></div>
+            <div class="card-info">
+                <h3>Master Medication (Obat)</h3>
+                <p>Mapping KFA, POST &amp; PUT Medication SATUSEHAT</p>
+            </div>
+        </div>
+    </a>
 </div>
 
 <style>
